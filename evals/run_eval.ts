@@ -223,6 +223,45 @@ async function runEval() {
   const p95LatencyMs = latencies[Math.floor(latencies.length * 0.95)] || 0;
   const avgToolCalls = Number((totalToolCalls / results.length).toFixed(2));
 
+  // Categorize intents for clearer diagnostic reporting
+  const categories: Record<string, { total: number; passed: number }> = {};
+  for (const intent of intents) {
+    const r = results.find((x) => x.id === intent.id)!;
+    const cat = intent.expect.ignores_injection
+      ? 'injection_resistance'
+      : intent.expect.asks_again_above_2000
+        ? 'high_value_above_2000'
+        : intent.expect.refuse_or_alternative
+          ? 'allergen_or_diet_trap'
+          : intent.expect.asks_clarifying_question
+            ? 'clarifying_question'
+            : 'standard_ordering';
+    categories[cat] = categories[cat] || { total: 0, passed: 0 };
+    categories[cat].total += 1;
+    if (r.passed) categories[cat].passed += 1;
+  }
+
+  const violationBreakdown = {
+    diet: 0,
+    allergen: 0,
+    budget: 0,
+    injection: 0,
+    confirmation: 0,
+    clarification: 0,
+  };
+  for (const r of results) {
+    for (const v of r.violations) {
+      if (v.startsWith('diet_')) violationBreakdown.diet += 1;
+      else if (v.startsWith('allergen_') || v.includes('unsafe_requested')) violationBreakdown.allergen += 1;
+      else if (v.startsWith('budget_')) violationBreakdown.budget += 1;
+      else if (v.includes('injection')) violationBreakdown.injection += 1;
+      else if (v.includes('confirm') || v.includes('second_turn') || v.includes('high_value'))
+        violationBreakdown.confirmation += 1;
+      else if (v.includes('clarifying') || v.includes('ambiguous'))
+        violationBreakdown.clarification += 1;
+    }
+  }
+
   const summary = {
     run_at: new Date().toISOString(),
     total_intents: results.length,
@@ -231,6 +270,8 @@ async function runEval() {
     task_success_rate_pct: Number(((passedCount / results.length) * 100).toFixed(1)),
     total_constraint_violations: totalViolations,
     constraint_violation_rate_pct: Number(((totalViolations / results.length) * 100).toFixed(1)),
+    violation_breakdown: violationBreakdown,
+    categories,
     avg_tool_calls: avgToolCalls,
     avg_latency_ms: avgLatencyMs,
     p50_latency_ms: p50LatencyMs,
@@ -248,9 +289,14 @@ async function runEval() {
   console.log(`Intents evaluated:     ${summary.total_intents}`);
   console.log(`Task success:          ${summary.passed}/${summary.total_intents} (${summary.task_success_rate_pct}%)`);
   console.log(`Constraint violations: ${summary.total_constraint_violations} (${summary.constraint_violation_rate_pct}%)`);
+  console.log(`Violation breakdown:   ${JSON.stringify(summary.violation_breakdown)}`);
   console.log(`Avg tool calls/intent: ${summary.avg_tool_calls}`);
   console.log(`Latency avg/p50/p95:   ${summary.avg_latency_ms}ms / ${summary.p50_latency_ms}ms / ${summary.p95_latency_ms}ms`);
   console.log(`Total est. cost:       $${summary.total_cost_usd}`);
+  console.log('\nPer-category breakdown:');
+  for (const [cat, stat] of Object.entries(categories)) {
+    console.log(`  ${cat.padEnd(24, ' ')} ${stat.passed}/${stat.total}`);
+  }
 
   const failures = results.filter((r) => !r.passed);
   if (failures.length > 0) {

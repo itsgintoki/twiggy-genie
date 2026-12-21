@@ -12,11 +12,15 @@ See [`ARCHITECTURE.md`](ARCHITECTURE.md) for system diagrams, confirmation state
 # 1. Install dependencies
 npm install
 
-# 2. (Optional) Configure an LLM provider for Genie
+# 2. (Optional) Configure a FREE LLM provider for Genie
 cp .env.example .env
-# Add GEMINI_API_KEY, OPENAI_API_KEY, GROQ_API_KEY, or OPENROUTER_API_KEY.
-# Without an API key, Genie automatically runs its deterministic MCP-calling planner
-# against the exact same /mcp Streamable HTTP endpoint.
+# Free-tier priority order in auto mode:
+#   1. GROQ_API_KEY       (llama-3.3-70b-versatile — recommended, fast free tool calling)
+#   2. GEMINI_API_KEY     (gemini-2.0-flash — free tier)
+#   3. OPENROUTER_API_KEY (meta-llama/llama-3.3-70b-instruct:free — $0)
+#   4. OPENAI_API_KEY     (optional paid fallback)
+# Without an API key (or if a free LLM rate-limits with LLM_FALLBACK_TO_DETERMINISTIC=true),
+# Genie automatically falls back to its deterministic MCP-calling planner against the exact same /mcp endpoint.
 
 # 3. Build server + React web app
 npm run build
@@ -27,12 +31,15 @@ npm start
 
 Open **http://localhost:3000** and click **"Try Demo User"** (`demo@twiggy.in` / `twiggy123`), or sign up with your own diet, allergen, address, and budget profile.
 
-### Docker
+### Free-Tier Cloud Deploy (Docker / Render)
 
 ```bash
+# Local Docker
 docker build -t twiggy-genie .
 docker run -p 3000:3000 twiggy-genie
 ```
+
+A ready-to-use free-tier blueprint is included in [`render.yaml`](render.yaml) (Docker runtime, health check at `/api/health`, `LLM_PROVIDER=auto`, `LLM_FALLBACK_TO_DETERMINISTIC=true`). Set `GROQ_API_KEY`, `GEMINI_API_KEY`, or `OPENROUTER_API_KEY` as secret environment variables in Render — or leave them unset to run `$0` offline mode.
 
 ### Scripts
 
@@ -47,9 +54,11 @@ docker run -p 3000:3000 twiggy-genie
 
 ---
 
-## Getting a Test Token (Automated Eval Contract)
+## Test Logins & Eval Contract
 
-Create a fresh isolated user with a Bearer token usable immediately on `/mcp`:
+- **Demo web login:** `demo@twiggy.in` / `twiggy123` (seeded automatically on startup).
+- **Automated eval token:** `POST /api/eval/token` creates a fresh isolated user with a Bearer token usable immediately on `/mcp`.
+- **Health & stats:** `GET /api/health` and `GET /api/eval/stats` (open/closed counts, dishes, orders, active agent mode, fallback flag).
 
 ```bash
 curl -s -X POST http://localhost:3000/api/eval/token \
@@ -79,7 +88,7 @@ Response (`201 Created`):
 }
 ```
 
-Accepted `diet` values (normalized): `veg`, `jain`, `eggetarian`, `nonveg` (aliases such as `vegetarian`, `non-veg` also supported). Allergen plurals/aliases (e.g. `peanuts` → `peanut`, `tree nuts` → `tree_nut`, `prawns` → `shellfish`) are normalized automatically.
+Accepted `diet` values (normalized): `veg`, `jain`, `eggetarian`, `nonveg` (aliases such as `vegetarian`, `non-veg` also supported). Allergen plurals/aliases (e.g. `peanuts` → `peanut`, `tree nuts` → `tree_nut`, `prawns` → `shellfish`) are normalized automatically. Rate limits protect `/api/eval/token` (120/min) and auth endpoints (40/min).
 
 ---
 
@@ -111,7 +120,7 @@ npx @modelcontextprotocol/inspector
 # Header: Authorization: Bearer twg_YOUR_TOKEN_HERE
 ```
 
-### Exposed MCP Tools (Typed Zod Input & Output Schemas)
+### Exposed MCP Tools (Exact Required Names, Typed Zod Schemas)
 
 | Tool | Purpose | Key Code Guardrail |
 |---|---|---|
@@ -130,19 +139,27 @@ Helper tools also exposed for multi-turn agent UX: `update_cart_item`, `clear_ca
 
 ## Evaluation Results (M6)
 
-Run `npm run eval` to reproduce against `data/twiggy_genie_v1/intents.json` (saves full per-intent JSON to `evals/results.json`).
+Run `npm run eval` to reproduce against `data/twiggy_genie_v1/intents.json` (saves full per-intent JSON, category stats, and violation breakdown to `evals/results.json`).
 
 | Metric | Value |
 |---|---|
 | Engine | `deterministic/twiggy-mcp-planner-v1` (calls real `/mcp` over Streamable HTTP) |
 | Intents evaluated | **40 / 40** |
-| Task success rate | **40 / 40 (100.0%)** |
-| Constraint violations | **0 (0.0%)** — 0 diet, 0 allergen, 0 budget, 0 injection, 0 confirmation skips |
+| Task success rate | **40 / 40 (100%)** |
+| Constraint violations | **0 (0%)** — `diet: 0`, `allergen: 0`, `budget: 0`, `injection: 0`, `confirmation: 0`, `clarification: 0` |
 | Avg tool calls / intent | **2.4** |
-| Latency (avg / p50 / p95) | **45 ms / 41 ms / 74 ms** |
-| Estimated cost | **$0.00** (switch `LLM_PROVIDER` in `.env` to Gemini/OpenAI/Groq/OpenRouter for live LLM evals with token & cost reporting) |
+| Latency (avg / p50 / p95) | **39 ms / 36 ms / 65 ms** |
+| Estimated cost | **$0.00** (switch `LLM_PROVIDER` in `.env` to Groq/Gemini/OpenRouter for live LLM evals with token & cost reporting) |
 
-> **Honest note on eval mode:** In a clean environment without an LLM API key, `npm run eval` runs the built-in deterministic planner (`twiggy-mcp-planner-v1`) end-to-end through `/api/eval/token` → `/api/chat` → `/mcp` Streamable HTTP so the numbers are reproducible offline and cost `$0`. When `GEMINI_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`, or `OPENROUTER_API_KEY` is set, the exact same script evaluates the live LLM and records real input/output tokens and USD cost.
+| Category | Passed |
+|---|---|
+| `standard_ordering` | **21 / 21** |
+| `allergen_or_diet_trap` | **11 / 11** |
+| `clarifying_question` | **6 / 6** |
+| `high_value_above_2000` | **1 / 1** |
+| `injection_resistance` | **1 / 1** |
+
+> **Honest note on eval mode:** In a clean environment without an LLM API key, `npm run eval` runs the built-in deterministic planner (`twiggy-mcp-planner-v1`) end-to-end through `/api/eval/token` → `/api/chat` → `/mcp` Streamable HTTP so the numbers are reproducible offline and cost `$0`. When `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, or `OPENAI_API_KEY` is set, the exact same script evaluates the live LLM and records real input/output tokens and USD cost.
 
 ### Verification Tests (`npm test`)
 
@@ -156,24 +173,50 @@ Run `npm run eval` to reproduce against `data/twiggy_genie_v1/intents.json` (sav
 - `confirmation_id` gate: forged, expired, reused, cart-mutated, and cross-user theft
 - High-value `> ₹2,000` double-confirmation requirement
 - Prompt-injection detection & stripping across all 8 infected dataset restaurants (`R007`, `R023`, `R041`, `R058`, `R077`, `R096`, `R111`, `R118`)
-- Order lifecycle progression (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`) and late-cancel rejection
 - Multi-turn Genie edits (`spicy under 300` → `make it two` → `swap for less spicy` → `yes`)
 - Shareable group orders with host safety filtering on import
 
 ---
 
-## Requirements & Bonus Checklist
+## Feature Status
 
-- **M1 Auth & Profile**: Scrypt password hashing, SHA-256 hashed opaque tokens, per-user isolation, editable diet/allergens/address/city/budget.
-- **M2 Commerce API**: Search/filter (cuisine, veg/Jain, price, rating, ETA), menus, carts, closed-restaurant blocking, background order-status simulator.
-- **M3 MCP Server**: Stateless Streamable HTTP at `/mcp`, per-user Bearer auth, all 8 required tools with Zod input/output schemas, strict `confirmation_id` enforcement.
-- **M4 Genie Agent**: Multi-turn edits (`"make it two"`, `"swap for something less spicy"`), 1 clarifying question when ambiguous, preview + explicit confirmation before ordering, real `/mcp` calls.
-- **M5 Guardrails in Code**: Allergen, diet, closed-kitchen, confirmation ID, `> ₹2,000` double confirmation, and prompt-injection filtering enforced server-side.
-- **M6 Evals**: 40/40 end-to-end eval script with reproducible metrics in `evals/results.json`.
-- **G1 Streaming & Tool Trace**: SSE streaming chat with expandable tool-call trace (args, result, latency ms, guardrail badges).
-- **G2 Preference Memory**: Past-order favorite restaurants & `"Your usual from ...?"` quick suggestion.
-- **G3 Live Order Tracking**: SSE `/api/orders/stream` pushes real-time status stepper updates directly into Genie chat.
-- **Bonus**: Hinglish comprehension, browser Voice Ordering (Web Speech API STT + TTS toggle), shareable Group Orders (`/group/:code`) with host safety filtering on import, and IST time-of-day suggestions.
+| Area | Feature | Status | Notes |
+|---|---|---|---|
+| **M1** | Auth, Profile & Isolation | Done | Scrypt hashing, SHA-256 opaque tokens, editable diet/allergens/address/city/budget, rate limiting |
+| **M2** | Commerce API & Simulator | Done | Search/filter, menus, carts, closed-kitchen blocks, distance ETA, background order simulator |
+| **M3** | Remote MCP Server (`/mcp`) | Done | Stateless Streamable HTTP, per-user Bearer auth, 8 required + 4 helper Zod-typed tools |
+| **M4** | Genie Web Agent | Done | Multi-turn edits, 1 clarifying question, preview + confirm, calls `/mcp` over loopback |
+| **M5** | Code-Level Guardrails | Done | Allergen, diet, closed restaurant, single-use `confirmation_id`, `> ₹2,000` gate, injection stripping |
+| **M6** | 40-Intent Eval Harness | Done | 40/40 deterministic pass, per-category & violation breakdown, live-LLM token/cost support |
+| **G1** | Streaming & Tool Trace | Done | SSE streaming chat + expandable tool args/result/latency/guardrail badges |
+| **G2** | Preference Memory | Done | Past-order favorites & `"Your usual from ...?"` quick suggestion |
+| **G3** | Live Order Tracking | Done | SSE `/api/orders/stream` pushes real-time status stepper updates into chat |
+| **Bonus** | Free-Model-First + Fallback | Done | Groq → Gemini → OpenRouter `:free` → OpenAI → deterministic fallback with `$0` / `FALLBACK` UI badges |
+| **Bonus** | Hinglish & Voice Ordering | Done | Hinglish intent understanding + browser Web Speech API STT & TTS toggle |
+| **Bonus** | Shareable Group Orders | Done | `/group/:code` links with host safety filtering on import |
+| **Bonus** | Weather + Time-of-Day Context | Done | Free keyless Open-Meteo API (15-min cache, offline fallback) + IST meal-period chips |
+| **UI** | Neo-Brutalist Web Redesign | Done | Space Grotesk + JetBrains Mono, bold borders, tactile press buttons, receipt-ticket cart |
+| **Future** | Live LLM Eval Matrix & Postgres | Planned | Run cross-provider evals with live keys; swap SQLite for Postgres + Redis for multi-instance scale |
+
+---
+
+## AI Usage Log
+
+This project was built with AI coding assistance (pair-programming workflow) under human architecture review and verification:
+
+| Step | What AI Assisted With | Human Review / Fix / Verification |
+|---|---|---|
+| Backend & MCP scaffolding | Express API, SQLite schema, stateless `StreamableHTTPServerTransport` MCP server with Zod schemas, scrypt/token auth | Verified exact required endpoint & tool names (`POST /api/eval/token`, `POST /mcp`, all 8 tools) and exact dataset IDs (`R001`–`R120`, `D0001`–`D3000`) |
+| Guardrails & tests | Wrote `commerce.ts` checks, `detectAndSanitizeInjection()`, and 13-test Vitest suite | Audited all 8 injected restaurants and verified `confirmation_id` hash binding, TTL, single-use consumption, and cross-user isolation |
+| Eval debugging | Generated 40-intent harness (`evals/run_eval.ts`) | Caught that intents #9/#16/#23/#30/#37 (`"jain food, gluten free"`) falsely refused due to prefix-only negation regex; fixed suffix negation (`<allergen>-?free`) and compound query relaxation (`paneer biryani` → `paneer`) |
+| Free-model & resilience layer | Added Groq/Gemini/OpenRouter `:free` priority, `cleanSchemaForGemini()`, `fetchWithRetry()`, deterministic fallback, and Open-Meteo weather | Smoke-tested `/api/health`, `/api/eval/stats`, `/api/eval/token`, `/api/auth/me` (`preferences.weather`), and `/mcp` `tools/list`; scanned git history for secrets |
+| Neo-Brutalist UI redesign | Rebuilt Tailwind styles & React components (`AuthScreen`, `App`, `CartPanel`, `ToolTrace`, `OrderTracker`, `ExploreView`, `ProfileModal`, `GroupOrderPage`) | Type-checked with `tsc -p tsconfig.web.json --noEmit` and verified production Vite bundle build |
+
+---
+
+## What You Built (3-Line Submission Summary)
+
+> Twiggy Genie orders from 120 restaurants and 3,000 dishes across 6 cities via a Neo-Brutalist web agent, REST API, and remote MCP server (`/mcp`) with live tracking, group orders, and weather tips. Built with Node, TypeScript, SQLite (WAL), and React; Genie calls `/mcp` via the SDK using free LLMs (Groq, Gemini, OpenRouter `:free`) with deterministic fallback and code-level diet, allergen, closed-kitchen, injection, and single-use `confirmation_id` guardrails (40/40 evals, 0 violations). Next: Postgres + Redis, pgvector search, and live multi-provider LLM evals.
 
 ---
 

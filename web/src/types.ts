@@ -147,9 +147,21 @@ export interface ChatMessage {
     model?: string;
     latency_ms?: number;
     cost_usd?: number;
+    fallback_used?: boolean;
+    fallback_reason?: string | null;
   } | null;
   created_at?: string;
   streaming?: boolean;
+}
+
+export interface WeatherContext {
+  city: string;
+  temp_c: number;
+  condition: string;
+  is_rainy: boolean;
+  mood_tip: string;
+  suggested_cuisines: string[];
+  source: 'open-meteo' | 'fallback';
 }
 
 export interface PreferencesData {
@@ -164,6 +176,7 @@ export interface PreferencesData {
     recommendedCuisines: string[];
     suggestionPrompts: string[];
   };
+  weather?: WeatherContext;
 }
 
 export const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Pune', 'Chennai'];

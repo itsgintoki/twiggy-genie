@@ -17,10 +17,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
   const [allergens, setAllergens] = useState<string[]>(user.allergens);
   const [budget, setBudget] = useState(user.budget);
   const [saving, setSaving] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'mcp' | 'curl' | null>(null);
 
   const token = getStoredToken() || '';
-  const mcpUrl = `${window.location.origin}/mcp`;
+  const origin = window.location.origin;
+  const mcpUrl = `${origin}/mcp`;
 
   const toggleAllergen = (a: string) => {
     setAllergens((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]));
@@ -38,7 +39,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
     }
   };
 
-  const copySnippet = () => {
+  const copyMcp = () => {
     const snippet = JSON.stringify(
       {
         mcpServers: {
@@ -52,42 +53,49 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
       2
     );
     navigator.clipboard?.writeText(snippet);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    setCopied('mcp');
+    setTimeout(() => setCopied(null), 1800);
+  };
+
+  const copyCurl = () => {
+    const cmd = `curl -s -X POST ${origin}/api/eval/token -H "Content-Type: application/json" -d '{"diet":"${diet}","allergens":${JSON.stringify(allergens)},"city":"${city}","budget":${budget}}'`;
+    navigator.clipboard?.writeText(cmd);
+    setCopied('curl');
+    setTimeout(() => setCopied(null), 1800);
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white shadow-2xl border border-stone-200">
-        <div className="flex items-center justify-between border-b border-stone-100 px-6 py-4">
-          <h3 className="font-display text-base font-bold text-stone-900">
-            Profile, Safety Rules &amp; MCP Key
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
+      <div className="nb-card-lg max-h-[92vh] w-full max-w-xl overflow-y-auto bg-[#FFF8EB]">
+        <div className="flex items-center justify-between border-b-[3px] border-[#111111] bg-[#FFE14D] px-5 py-3.5">
+          <h3 className="font-display text-base font-bold uppercase text-[#111111]">
+            Safety Profile &amp; MCP Credentials
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+            className="nb-btn bg-white p-1 text-[#111111] hover:bg-[#FF3B5C] hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSave} className="space-y-4 px-6 py-5">
+        <form onSubmit={handleSave} className="space-y-4 p-5">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-700">Name</label>
+              <label className="mb-1 block font-mono text-[11px] font-bold uppercase">Name</label>
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm outline-none focus:border-orange-500"
+                className="nb-input w-full px-3 py-2 text-sm font-medium"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-700">City</label>
+              <label className="mb-1 block font-mono text-[11px] font-bold uppercase">City</label>
               <select
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
-                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm outline-none focus:border-orange-500"
+                className="nb-input w-full px-3 py-2 text-sm font-medium"
               >
                 {CITIES.map((c) => (
                   <option key={c}>{c}</option>
@@ -97,23 +105,25 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-stone-700">
+            <label className="mb-1 block font-mono text-[11px] font-bold uppercase">
               Delivery Address
             </label>
             <input
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm outline-none focus:border-orange-500"
+              className="nb-input w-full px-3 py-2 text-sm font-medium"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-700">Diet Rule</label>
+              <label className="mb-1 block font-mono text-[11px] font-bold uppercase">
+                Diet Rule
+              </label>
               <select
                 value={diet}
                 onChange={(e) => setDiet(e.target.value as Diet)}
-                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm outline-none focus:border-orange-500"
+                className="nb-input w-full px-3 py-2 text-sm font-medium"
               >
                 <option value="veg">Vegetarian</option>
                 <option value="jain">Jain</option>
@@ -122,7 +132,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-700">
+              <label className="mb-1 block font-mono text-[11px] font-bold uppercase">
                 Default Budget (₹)
               </label>
               <input
@@ -131,14 +141,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
                 max={20000}
                 value={budget}
                 onChange={(e) => setBudget(Number(e.target.value))}
-                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm outline-none focus:border-orange-500"
+                className="nb-input w-full px-3 py-2 font-mono text-sm font-bold"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-stone-700">
-              Allergens (hard-blocked in API &amp; MCP)
+            <label className="mb-1.5 block font-mono text-[11px] font-bold uppercase">
+              Allergens (Hard-Blocked in Code)
             </label>
             <div className="flex flex-wrap gap-1.5">
               {ALLERGEN_OPTIONS.map((a) => {
@@ -148,10 +158,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
                     key={a}
                     type="button"
                     onClick={() => toggleAllergen(a)}
-                    className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    className={`border-2 border-[#111111] px-2.5 py-1 font-mono text-[11px] font-bold uppercase transition-colors ${
                       active
-                        ? 'border-red-500 bg-red-50 text-red-700'
-                        : 'border-stone-200 bg-stone-50 text-stone-600'
+                        ? 'bg-[#FF3B5C] text-white shadow-[2px_2px_0_#111111]'
+                        : 'bg-white text-[#111111] hover:bg-[#FFE14D]'
                     }`}
                   >
                     {a.replace('_', ' ')}
@@ -161,22 +171,32 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
             </div>
           </div>
 
-          <div className="rounded-xl border border-stone-200 bg-stone-50 p-3">
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-800">
-                <Terminal className="h-3.5 w-3.5 text-orange-600" />
-                Connect Claude Desktop / Cursor / MCP Inspector
+          <div className="border-2 border-[#111111] bg-[#111111] shadow-[4px_4px_0_#111111]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#111111] bg-[#5CE1FF] px-3 py-2">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase text-[#111111]">
+                <Terminal className="h-3.5 w-3.5" />
+                Connect Claude / Cursor / MCP Inspector
               </span>
-              <button
-                type="button"
-                onClick={copySnippet}
-                className="inline-flex items-center gap-1 rounded-lg bg-white border border-stone-200 px-2 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-100"
-              >
-                {copied ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
-                {copied ? 'Copied' : 'Copy JSON'}
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={copyCurl}
+                  className="nb-btn inline-flex items-center gap-1 bg-white px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#111111]"
+                >
+                  {copied === 'curl' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                  {copied === 'curl' ? 'Copied' : 'Eval cURL'}
+                </button>
+                <button
+                  type="button"
+                  onClick={copyMcp}
+                  className="nb-btn inline-flex items-center gap-1 bg-[#FFE14D] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#111111]"
+                >
+                  {copied === 'mcp' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                  {copied === 'mcp' ? 'Copied' : 'Copy JSON'}
+                </button>
+              </div>
             </div>
-            <pre className="mt-2 overflow-x-auto rounded-lg bg-stone-900 p-2.5 font-mono text-[10px] text-emerald-200">
+            <pre className="overflow-x-auto p-3 font-mono text-[11px] text-[#B8F255]">
 {`{
   "mcpServers": {
     "twiggy": {
@@ -190,20 +210,20 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
             </pre>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-50"
+              className="nb-btn bg-white px-4 py-2 font-mono text-xs font-bold uppercase text-[#111111]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-xl bg-orange-600 px-5 py-2 text-xs font-semibold text-white hover:bg-orange-700 disabled:opacity-50"
+              className="nb-btn bg-[#FF5C1A] px-5 py-2 font-display text-xs font-bold uppercase text-white"
             >
-              {saving ? 'Saving...' : 'Save Preferences'}
+              {saving ? 'Saving...' : 'Save Rules ✓'}
             </button>
           </div>
         </form>

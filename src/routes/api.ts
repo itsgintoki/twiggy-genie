@@ -33,6 +33,7 @@ import {
   getGroupOrder,
   syncGroupOrderToHostCart,
 } from '../services/groupOrders.js';
+import { getCityWeather } from '../services/weather.js';
 import type { OrderView, UserProfile } from '../types.js';
 
 interface AuthedRequest extends Request {
@@ -49,8 +50,31 @@ function getBearerFromReq(req: Request): string | null {
   return qToken || null;
 }
 
+function createRateLimiter(maxPerMinute: number) {
+  const hits = new Map<string, number[]>();
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const windowStart = now - 60_000;
+    const recent = (hits.get(ip) || []).filter((t) => t > windowStart);
+    if (recent.length >= maxPerMinute) {
+      res.status(429).json({
+        error: true,
+        code: 'RATE_LIMITED',
+        message: 'Too many requests. Please wait a minute and retry.',
+      });
+      return;
+    }
+    recent.push(now);
+    hits.set(ip, recent);
+    next();
+  };
+}
+
 export function createApiRouter(db: Database.Database): Router {
   const router = Router();
+  const authLimiter = createRateLimiter(40);
+  const evalLimiter = createRateLimiter(120);
 
   const requireAuth = (req: AuthedRequest, res: Response, next: NextFunction): void => {
     const token = getBearerFromReq(req);
@@ -91,7 +115,7 @@ export function createApiRouter(db: Database.Database): Router {
     name: z.string().optional(),
   });
 
-  router.post('/eval/token', (req, res) => {
+  router.post('/eval/token', evalLimiter, (req, res) => {
     const parsed = evalTokenSchema.safeParse(req.body || {});
     if (!parsed.success) {
       res.status(400).json({
@@ -117,8 +141,23 @@ export function createApiRouter(db: Database.Database): Router {
     });
   });
 
+  router.get('/eval/stats', (_req, res) => {
+    const openCount = (db.prepare('SELECT COUNT(*) as c FROM restaurants WHERE is_open = 1').get() as { c: number }).c;
+    const closedCount = (db.prepare('SELECT COUNT(*) as c FROM restaurants WHERE is_open = 0').get() as { c: number }).c;
+    const dishCount = (db.prepare('SELECT COUNT(*) as c FROM dishes').get() as { c: number }).c;
+    const orderCount = (db.prepare('SELECT COUNT(*) as c FROM orders').get() as { c: number }).c;
+    res.json({
+      restaurants_open: openCount,
+      restaurants_closed: closedCount,
+      dishes: dishCount,
+      orders_total: orderCount,
+      agent_mode: resolveActiveLlmProvider(),
+      fallback_enabled: config.llm.fallbackToDeterministic,
+    });
+  });
+
   // Auth routes (M1)
-  router.post('/auth/signup', (req, res) => {
+  router.post('/auth/signup', authLimiter, (req, res) => {
     const schema = z.object({
       email: z.string().email(),
       password: z.string().min(6),
@@ -145,7 +184,7 @@ export function createApiRouter(db: Database.Database): Router {
     }
   });
 
-  router.post('/auth/login', (req, res) => {
+  router.post('/auth/login', authLimiter, (req, res) => {
     const schema = z.object({
       email: z.string().email(),
       password: z.string().min(1),
@@ -168,15 +207,17 @@ export function createApiRouter(db: Database.Database): Router {
     res.json({ ok: true });
   });
 
-  router.get('/auth/me', requireAuth, (req: AuthedRequest, res) => {
+  router.get('/auth/me', requireAuth, async (req: AuthedRequest, res) => {
+    const basePrefs = getUserPreferences(db, req.user!);
+    const weather = await getCityWeather(req.user!.city);
     res.json({
       user: req.user,
-      preferences: getUserPreferences(db, req.user!),
+      preferences: { ...basePrefs, weather },
       token_preview: `${req.bearerToken!.slice(0, 10)}...`,
     });
   });
 
-  router.put('/profile', requireAuth, (req: AuthedRequest, res) => {
+  router.put('/profile', requireAuth, async (req: AuthedRequest, res) => {
     const schema = z.object({
       name: z.string().min(1).optional(),
       address: z.string().min(1).optional(),
@@ -191,12 +232,14 @@ export function createApiRouter(db: Database.Database): Router {
       return;
     }
     const updated = updateUserProfile(db, req.user!.id, parsed.data);
-    res.json({ user: updated, preferences: getUserPreferences(db, updated) });
+    const weather = await getCityWeather(updated.city);
+    res.json({ user: updated, preferences: { ...getUserPreferences(db, updated), weather } });
   });
 
-  // Preferences & time-of-day suggestions (G2 + Bonus)
-  router.get('/preferences', requireAuth, (req: AuthedRequest, res) => {
-    res.json(getUserPreferences(db, req.user!));
+  // Preferences, time-of-day & weather suggestions (G2 + Bonus)
+  router.get('/preferences', requireAuth, async (req: AuthedRequest, res) => {
+    const weather = await getCityWeather(req.user!.city);
+    res.json({ ...getUserPreferences(db, req.user!), weather });
   });
 
   // Commerce API (M2)

@@ -5,7 +5,7 @@ function renderInline(text: string): React.ReactNode[] {
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**')) {
       return (
-        <strong key={idx} className="font-semibold text-[#1C1917]">
+        <strong key={idx} className="font-bold text-[#111111] bg-[#FFE14D]/60 px-0.5">
           {part.slice(2, -2)}
         </strong>
       );
@@ -14,7 +14,7 @@ function renderInline(text: string): React.ReactNode[] {
       return (
         <code
           key={idx}
-          className="rounded bg-stone-100 px-1.5 py-0.5 font-mono text-[0.82em] text-orange-800"
+          className="border-2 border-[#111111] bg-[#5CE1FF]/35 px-1.5 py-0.5 font-mono text-[0.8em] font-bold text-[#111111]"
         >
           {part.slice(1, -1)}
         </code>
@@ -32,7 +32,10 @@ export const MarkdownLite: React.FC<{ content: string }> = ({ content }) => {
   const flushList = (keyBase: number) => {
     if (listItems.length > 0) {
       blocks.push(
-        <ul key={`ul-${keyBase}`} className="my-1.5 space-y-1 pl-4 text-sm leading-relaxed list-disc marker:text-orange-500">
+        <ul
+          key={`ul-${keyBase}`}
+          className="my-2 space-y-1.5 border-l-4 border-[#FF5C1A] pl-3 text-sm font-medium leading-relaxed"
+        >
           {listItems.map((item, i) => (
             <li key={i}>{renderInline(item)}</li>
           ))}
@@ -57,7 +60,7 @@ export const MarkdownLite: React.FC<{ content: string }> = ({ content }) => {
       blocks.push(
         <div
           key={`bq-${idx}`}
-          className="my-1.5 rounded-lg border-l-2 border-amber-500 bg-amber-50/80 px-3 py-1.5 text-xs text-amber-900"
+          className="my-2 border-2 border-[#111111] bg-[#FFE14D] px-3 py-2 text-xs font-bold text-[#111111] shadow-[2px_2px_0_#111111]"
         >
           {renderInline(line.slice(2))}
         </div>
@@ -65,7 +68,7 @@ export const MarkdownLite: React.FC<{ content: string }> = ({ content }) => {
       return;
     }
     blocks.push(
-      <p key={`p-${idx}`} className="text-sm leading-relaxed">
+      <p key={`p-${idx}`} className="text-sm font-medium leading-relaxed text-[#111111]">
         {renderInline(rawLine)}
       </p>
     );

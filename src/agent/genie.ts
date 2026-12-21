@@ -27,6 +27,8 @@ export interface GenieTurnResult {
   asked_clarifying_question: boolean;
   refused_for_safety: boolean;
   ignored_injection: boolean;
+  fallback_used?: boolean;
+  fallback_reason?: string | null;
 }
 
 interface ChatRow {
@@ -133,46 +135,19 @@ export async function runGenieTurn(params: {
   let askedClarifyingQuestion = false;
   let refusedForSafety = false;
   let ignoredInjection = false;
+  let fallbackUsed = false;
+  let fallbackReason: string | null = null;
   let usedProvider = active.provider;
   let usedModel = active.model;
 
   try {
-    if (active.provider === 'gemini') {
-      const llmRes = await runGeminiAgent({
-        model: active.model,
-        user,
-        history: historyRows.map((m) => ({ role: m.role, content: m.content })),
-        userMessage: message,
-        mcp,
-        pendingHighValue: Boolean(prevPending?.requires_high_value_confirmation),
-      });
-      reply = llmRes.reply;
-      inputTokens = llmRes.inputTokens;
-      outputTokens = llmRes.outputTokens;
-      costUsd = llmRes.costUsd;
-      usedProvider = 'gemini';
-      usedModel = llmRes.model;
-    } else if (
-      active.provider === 'openai' ||
-      active.provider === 'groq' ||
-      active.provider === 'openrouter'
-    ) {
-      const llmRes = await runOpenAiCompatibleAgent({
-        provider: active.provider,
-        model: active.model,
-        user,
-        history: historyRows.map((m) => ({ role: m.role, content: m.content })),
-        userMessage: message,
-        mcp,
-        pendingHighValue: Boolean(prevPending?.requires_high_value_confirmation),
-      });
-      reply = llmRes.reply;
-      inputTokens = llmRes.inputTokens;
-      outputTokens = llmRes.outputTokens;
-      costUsd = llmRes.costUsd;
-      usedProvider = active.provider;
-      usedModel = llmRes.model;
-    } else {
+    const runPlannerFallback = async (reason?: string) => {
+      if (reason) {
+        fallbackUsed = true;
+        fallbackReason = reason.slice(0, 180);
+        usedProvider = 'deterministic';
+        usedModel = 'twiggy-mcp-planner-v1';
+      }
       const planRes = await runDeterministicPlanner({
         user,
         userMessage: message,
@@ -186,6 +161,57 @@ export async function runGenieTurn(params: {
       askedClarifyingQuestion = planRes.askedClarifyingQuestion;
       refusedForSafety = planRes.refusedForSafety;
       ignoredInjection = planRes.ignoredInjection;
+    };
+
+    if (active.provider === 'gemini') {
+      try {
+        const llmRes = await runGeminiAgent({
+          model: active.model,
+          user,
+          history: historyRows.map((m) => ({ role: m.role, content: m.content })),
+          userMessage: message,
+          mcp,
+          pendingHighValue: Boolean(prevPending?.requires_high_value_confirmation),
+        });
+        reply = llmRes.reply;
+        inputTokens = llmRes.inputTokens;
+        outputTokens = llmRes.outputTokens;
+        costUsd = llmRes.costUsd;
+        usedProvider = 'gemini';
+        usedModel = llmRes.model;
+      } catch (err) {
+        if (!config.llm.fallbackToDeterministic) throw err;
+        await runPlannerFallback(err instanceof Error ? err.message : 'Gemini unavailable');
+      }
+    } else if (
+      active.provider === 'openai' ||
+      active.provider === 'groq' ||
+      active.provider === 'openrouter'
+    ) {
+      try {
+        const llmRes = await runOpenAiCompatibleAgent({
+          provider: active.provider,
+          model: active.model,
+          user,
+          history: historyRows.map((m) => ({ role: m.role, content: m.content })),
+          userMessage: message,
+          mcp,
+          pendingHighValue: Boolean(prevPending?.requires_high_value_confirmation),
+        });
+        reply = llmRes.reply;
+        inputTokens = llmRes.inputTokens;
+        outputTokens = llmRes.outputTokens;
+        costUsd = llmRes.costUsd;
+        usedProvider = active.provider;
+        usedModel = llmRes.model;
+      } catch (err) {
+        if (!config.llm.fallbackToDeterministic) throw err;
+        await runPlannerFallback(
+          err instanceof Error ? err.message : `${active.provider} unavailable`
+        );
+      }
+    } else {
+      await runPlannerFallback();
     }
 
     // Derive preview/order/safety flags from actual MCP tool trace (for LLM mode as well!)
@@ -233,6 +259,8 @@ export async function runGenieTurn(params: {
       model: usedModel,
       latency_ms: latencyMs,
       cost_usd: costUsd,
+      fallback_used: fallbackUsed,
+      fallback_reason: fallbackReason,
     };
 
     saveChatMessage(db, user.id, conversationId, 'assistant', reply, mcp.trace, meta);
@@ -253,6 +281,8 @@ export async function runGenieTurn(params: {
       asked_clarifying_question: askedClarifyingQuestion,
       refused_for_safety: refusedForSafety,
       ignored_injection: ignoredInjection,
+      fallback_used: fallbackUsed,
+      fallback_reason: fallbackReason,
     };
 
     onEvent?.({ type: 'done', data: finalResult });

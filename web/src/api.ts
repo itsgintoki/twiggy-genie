@@ -195,6 +195,8 @@ export interface StreamCallbacks {
     model: string;
     latency_ms: number;
     cost_usd: number;
+    fallback_used?: boolean;
+    fallback_reason?: string | null;
   }) => void;
   onError?: (message: string) => void;
 }

@@ -12,13 +12,15 @@ export interface LlmRunResult {
 }
 
 const MODEL_PRICING_PER_M: Record<string, { in: number; out: number }> = {
-  'gemini-2.0-flash': { in: 0.1, out: 0.4 },
+  'gemini-2.0-flash': { in: 0, out: 0 },
+  'gemini-2.5-flash': { in: 0, out: 0 },
   'google/gemini-2.0-flash-001': { in: 0.1, out: 0.4 },
   'gpt-4o-mini': { in: 0.15, out: 0.6 },
-  'llama-3.3-70b-versatile': { in: 0.59, out: 0.79 },
+  'llama-3.3-70b-versatile': { in: 0, out: 0 },
 };
 
 function estimateCost(model: string, inputTokens: number, outputTokens: number): number {
+  if (model.includes(':free')) return 0;
   const rate = MODEL_PRICING_PER_M[model] || { in: 0.2, out: 0.6 };
   return Number(((inputTokens * rate.in + outputTokens * rate.out) / 1_000_000).toFixed(6));
 }
@@ -53,7 +55,14 @@ function buildSystemPrompt(user: UserProfile, pendingHighValue: boolean): string
 function cleanSchemaForGemini(schema: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(schema)) {
-    if (k === '$schema' || k === 'additionalProperties') continue;
+    if (k === '$schema' || k === 'additionalProperties' || k === 'default' || k === 'const') {
+      continue;
+    }
+    if (k === 'type' && Array.isArray(v)) {
+      const nonNull = v.find((t) => t !== 'null');
+      out[k] = typeof nonNull === 'string' ? nonNull : 'string';
+      continue;
+    }
     if (v && typeof v === 'object' && !Array.isArray(v)) {
       out[k] = cleanSchemaForGemini(v as Record<string, unknown>);
     } else if (Array.isArray(v)) {
@@ -67,6 +76,31 @@ function cleanSchemaForGemini(schema: Record<string, unknown>): Record<string, u
     }
   }
   return out;
+}
+
+async function fetchWithRetry(url: string, init: RequestInit, retries = 1): Promise<Response> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 18_000);
+    try {
+      const res = await fetch(url, { ...init, signal: controller.signal });
+      if ((res.status === 429 || res.status >= 500) && attempt < retries) {
+        await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+        continue;
+      }
+      return res;
+    } catch (err) {
+      lastErr = err;
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 500));
+        continue;
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('LLM request failed');
 }
 
 export async function runOpenAiCompatibleAgent(params: {
@@ -113,12 +147,18 @@ export async function runOpenAiCompatibleAgent(params: {
   let outputTokens = 0;
   let finalReply = '';
 
+  const extraHeaders: Record<string, string> =
+    params.provider === 'openrouter'
+      ? { 'HTTP-Referer': config.publicBaseUrl, 'X-Title': 'Twiggy Genie' }
+      : {};
+
   for (let step = 0; step < 8; step++) {
-    const resp = await fetch(url, {
+    const resp = await fetchWithRetry(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${key}`,
+        ...extraHeaders,
       },
       body: JSON.stringify({
         model: params.model,
@@ -219,7 +259,7 @@ export async function runGeminiAgent(params: {
   let finalReply = '';
 
   for (let step = 0; step < 8; step++) {
-    const resp = await fetch(url, {
+    const resp = await fetchWithRetry(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
