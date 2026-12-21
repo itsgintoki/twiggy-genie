@@ -1021,9 +1021,9 @@ export function placeOrder(
 
     db.prepare(`DELETE FROM cart_items WHERE user_id = ?`).run(user.id);
     if (input.group_order_code) {
-      db.prepare(`UPDATE group_orders SET status = 'ORDERED' WHERE code = ?`).run(
-        input.group_order_code
-      );
+      db.prepare(
+        `UPDATE group_orders SET status = 'ORDERED' WHERE code = ? AND host_user_id = ?`
+      ).run(input.group_order_code, user.id);
     }
     createdOrder = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(orderId) as OrderRow;
   });
@@ -1096,12 +1096,22 @@ export function cancelOrder(
   const history = JSON.parse(row.status_history_json || '[]') as OrderStatusEvent[];
   history.push({ status: 'CANCELLED', at: nowIso, note: reason });
 
-  db.prepare(`
+  const updateRes = db.prepare(`
     UPDATE orders
     SET status = 'CANCELLED', updated_at = ?, next_transition_at = NULL,
         status_history_json = ?, cancelled_reason = ?
-    WHERE id = ? AND user_id = ?
+    WHERE id = ? AND user_id = ? AND status IN ('PLACED', 'ACCEPTED', 'PREPARING')
   `).run(nowIso, JSON.stringify(history), reason, row.id, user.id);
+
+  if (updateRes.changes !== 1) {
+    const latest = db.prepare(`SELECT status FROM orders WHERE id = ? AND user_id = ?`).get(row.id, user.id) as { status: string } | undefined;
+    return {
+      error: true,
+      code: 'INVALID_STATE',
+      message: `Order '${orderId}' cannot be cancelled because it is now ${latest?.status || 'updated'}.`,
+      details: { current_status: latest?.status },
+    };
+  }
 
   const updated = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(row.id) as OrderRow;
   const view = mapOrderRow(updated);

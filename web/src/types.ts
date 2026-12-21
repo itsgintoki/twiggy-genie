@@ -179,6 +179,52 @@ export interface PreferencesData {
   weather?: WeatherContext;
 }
 
+export interface EvalStats {
+  restaurants_open: number;
+  restaurants_closed: number;
+  dishes: number;
+  orders_total: number;
+  sdk: string;
+  agent_mode: { provider: string; model: string };
+  fallback_enabled: boolean;
+  database?: {
+    active_runtime: string;
+    postgres_configured: boolean;
+    supabase_configured: boolean;
+    supabase_rls_ready: boolean;
+    schema_file: string;
+    seeder_command: string;
+  };
+}
+
+export interface EvalAudit {
+  ok: boolean;
+  restaurants_total: number;
+  restaurants_open: number;
+  restaurants_closed: number;
+  dishes_total: number;
+  duplicate_order_ids: number;
+  injections_detected: number;
+  injected_restaurants: Array<{
+    id: string;
+    name: string;
+    city: string;
+    cuisine: string;
+    matched_patterns: string[];
+    raw_excerpt: string;
+    sanitized: string;
+  }>;
+  guardrails: string[];
+}
+
+export interface ReorderResult {
+  order_id: string;
+  restaurant_name: string;
+  added: Array<{ dish_id: string; name: string; quantity: number }>;
+  skipped: Array<{ dish_id: string; name: string; code: string; reason: string }>;
+  cart: CartView;
+}
+
 export const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Pune', 'Chennai'];
 export const ALLERGEN_OPTIONS = ['peanut', 'tree_nut', 'dairy', 'gluten', 'soy', 'egg', 'shellfish'];
 export const CUISINE_OPTIONS = [
@@ -191,3 +237,14 @@ export const CUISINE_OPTIONS = [
   'Desserts',
   'Seafood',
 ];
+
+export const CUISINE_IMAGES: Record<string, string> = {
+  Biryani: '/hero-dish.jpg',
+  'South Indian': '/cuisines/south-indian.jpg',
+  'North Indian': '/cuisines/north-indian.jpg',
+  Chinese: '/cuisines/chinese.jpg',
+  'Street Food': '/cuisines/street-food.jpg',
+  Healthy: '/cuisines/healthy.jpg',
+  Desserts: '/cuisines/desserts.jpg',
+};
+

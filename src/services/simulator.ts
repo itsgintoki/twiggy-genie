@@ -39,11 +39,13 @@ export function tickOrderSimulator(db: Database.Database): number {
     const history = JSON.parse(row.status_history_json || '[]') as OrderStatusEvent[];
     history.push({ status: nextStatus, at: nowIso, note: STATUS_NOTES[nextStatus] });
 
-    db.prepare(`
+    const updateRes = db.prepare(`
       UPDATE orders
       SET status = ?, updated_at = ?, next_transition_at = ?, status_history_json = ?
-      WHERE id = ?
-    `).run(nextStatus, nowIso, nextTransition, JSON.stringify(history), row.id);
+      WHERE id = ? AND status = ?
+    `).run(nextStatus, nowIso, nextTransition, JSON.stringify(history), row.id, row.status);
+
+    if (updateRes.changes !== 1) continue;
 
     const updated = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(row.id) as Parameters<typeof mapOrderRow>[0];
     orderEvents.emit('order_update', mapOrderRow(updated));

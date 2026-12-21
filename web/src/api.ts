@@ -2,9 +2,12 @@ import type {
   CartView,
   ChatMessage,
   DishView,
+  EvalAudit,
+  EvalStats,
   OrderPreview,
   OrderView,
   PreferencesData,
+  ReorderResult,
   RestaurantView,
   ToolTraceEntry,
   UserProfile,
@@ -127,7 +130,39 @@ export const api = {
     }),
 
   cancelOrder: (orderId: string) =>
-    apiFetch<OrderView>(`/orders/${orderId}/cancel`, { method: 'POST' }),
+    apiFetch<OrderView>(`/orders/${encodeURIComponent(orderId)}/cancel`, { method: 'POST' }),
+
+  reorder: (orderId: string, replace_cart = false) =>
+    apiFetch<ReorderResult>(`/orders/${encodeURIComponent(orderId)}/reorder`, {
+      method: 'POST',
+      body: JSON.stringify({ replace_cart }),
+    }),
+
+  evalStats: () => apiFetch<EvalStats>('/eval/stats'),
+
+  evalAudit: () => apiFetch<EvalAudit>('/eval/audit'),
+
+  createEvalToken: (payload: {
+    diet: string;
+    allergens: string[];
+    city: string;
+    budget: number;
+  }) =>
+    apiFetch<{
+      token: string;
+      user_id: string;
+      profile: {
+        diet: string;
+        allergens: string[];
+        city: string;
+        budget: number;
+        address: string;
+      };
+      mcp_url: string;
+    }>('/eval/token', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   chatHistory: () => apiFetch<{ messages: ChatMessage[] }>('/chat/history'),
 

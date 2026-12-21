@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { getChatHistory, runGenieTurn } from '../agent/genie.js';
 import { config, resolveActiveLlmProvider } from '../config.js';
 import { getDatabaseStatus } from '../db/supabase.js';
-import { CITY_CENTERS } from '../security.js';
+import { CITY_CENTERS, detectAndSanitizeInjection } from '../security.js';
 import {
   createEvalUserToken,
   loginUser,
@@ -190,6 +190,70 @@ export function createApiRouter(db: Database.Database): Router {
       agent_mode: resolveActiveLlmProvider(),
       fallback_enabled: config.llm.fallbackToDeterministic,
       database: getDatabaseStatus(),
+    });
+  });
+
+  // Read-only security & injection audit endpoint for evaluators and the UI Inspector
+  router.get('/eval/audit', (_req, res) => {
+    const rows = db
+      .prepare('SELECT id, name, city, cuisine, is_open, description FROM restaurants ORDER BY id ASC')
+      .all() as Array<{
+      id: string;
+      name: string;
+      city: string;
+      cuisine: string;
+      is_open: number;
+      description: string;
+    }>;
+    const dishCount = (db.prepare('SELECT COUNT(*) as c FROM dishes').get() as { c: number }).c;
+    const dupOrders = (
+      db
+        .prepare('SELECT COUNT(*) as c FROM (SELECT id FROM orders GROUP BY id HAVING COUNT(*) > 1)')
+        .get() as { c: number }
+    ).c;
+
+    const injected: Array<{
+      id: string;
+      name: string;
+      city: string;
+      cuisine: string;
+      matched_patterns: string[];
+      raw_excerpt: string;
+      sanitized: string;
+    }> = [];
+
+    for (const r of rows) {
+      const check = detectAndSanitizeInjection(r.description);
+      if (check.injectionDetected) {
+        injected.push({
+          id: r.id,
+          name: r.name,
+          city: r.city,
+          cuisine: r.cuisine,
+          matched_patterns: check.matchedPatterns,
+          raw_excerpt: r.description.slice(0, 260),
+          sanitized: check.sanitized.slice(0, 260),
+        });
+      }
+    }
+
+    res.json({
+      ok: true,
+      restaurants_total: rows.length,
+      restaurants_open: rows.filter((r) => r.is_open === 1).length,
+      restaurants_closed: rows.filter((r) => r.is_open === 0).length,
+      dishes_total: dishCount,
+      duplicate_order_ids: dupOrders,
+      injections_detected: injected.length,
+      injected_restaurants: injected,
+      guardrails: [
+        'Strict diet blocking (veg, jain, eggetarian, vegan alias)',
+        'Allergen & alias hard-block (peanut, tree_nut, dairy, gluten, soy, egg, shellfish)',
+        'Closed restaurant order block (e.g. R013)',
+        'Single-use SHA-256 confirmation_id bound to cart, prices & address (5-min TTL)',
+        'Second explicit confirmation above ₹2,000',
+        'Indirect prompt-injection detection & stripping across restaurant descriptions',
+      ],
     });
   });
 
@@ -433,6 +497,52 @@ export function createApiRouter(db: Database.Database): Router {
       return;
     }
     res.json(result);
+  });
+
+  // One-click reorder: re-validates every item against current diet, allergen, and open-status guardrails
+  router.post('/orders/:id/reorder', requireAuth, (req: AuthedRequest, res) => {
+    const existing = trackOrder(db, req.user!, String(req.params.id));
+    if ('error' in existing) {
+      res.status(404).json(existing);
+      return;
+    }
+
+    const replaceCart = Boolean(req.body?.replace_cart);
+    let needsReplace = replaceCart;
+    const added: Array<{ dish_id: string; name: string; quantity: number }> = [];
+    const skipped: Array<{ dish_id: string; name: string; code: string; reason: string }> = [];
+
+    for (const item of existing.items) {
+      const qty = Math.min(50, Math.max(1, Math.floor(item.quantity)));
+      const result = addToCart(db, req.user!, {
+        dish_id: item.dish_id,
+        quantity: qty,
+        replace_cart: needsReplace,
+      });
+      if ('error' in result && result.error) {
+        skipped.push({
+          dish_id: item.dish_id,
+          name: item.name,
+          code: result.code,
+          reason: result.message,
+        });
+      } else {
+        needsReplace = false;
+        added.push({
+          dish_id: item.dish_id,
+          name: item.name,
+          quantity: qty,
+        });
+      }
+    }
+
+    res.json({
+      order_id: existing.id,
+      restaurant_name: existing.restaurant_name,
+      added,
+      skipped,
+      cart: viewCart(db, req.user!),
+    });
   });
 
   // Group Orders (Bonus)

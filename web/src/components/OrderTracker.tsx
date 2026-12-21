@@ -1,5 +1,15 @@
-import React from 'react';
-import { Bike, Check, ChefHat, Clock, PackageCheck, XCircle } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  Bike,
+  Check,
+  ChefHat,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  PackageCheck,
+  RotateCcw,
+  XCircle,
+} from 'lucide-react';
 import type { OrderView } from '../types';
 
 const STEPS = [
@@ -10,11 +20,25 @@ const STEPS = [
   { key: 'DELIVERED', label: 'Delivered', icon: PackageCheck },
 ] as const;
 
+function formatTime(iso: string): string {
+  try {
+    return new Date(iso).toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+  } catch {
+    return iso;
+  }
+}
+
 export const OrderTracker: React.FC<{
   order: OrderView;
   onCancel?: (orderId: string) => void;
+  onReorder?: (orderId: string) => void;
   compact?: boolean;
-}> = ({ order, onCancel, compact = false }) => {
+}> = ({ order, onCancel, onReorder, compact = false }) => {
+  const [showTimeline, setShowTimeline] = useState(false);
   const cancelled = order.status === 'CANCELLED';
   const delivered = order.status === 'DELIVERED';
   const activeIdx = STEPS.findIndex((s) => s.key === order.status);
@@ -58,15 +82,28 @@ export const OrderTracker: React.FC<{
           </p>
         </div>
 
-        {order.cancellable && onCancel && (
-          <button
-            type="button"
-            onClick={() => onCancel(order.id)}
-            className="ed-pill-ghost px-3.5 py-1 text-[11px] text-[#52504C] hover:border-[#FDA4AF] hover:bg-[#FFF1F2] hover:text-[#BE123C]"
-          >
-            Cancel
-          </button>
-        )}
+        <div className="flex items-center gap-1.5">
+          {order.cancellable && onCancel && (
+            <button
+              type="button"
+              onClick={() => onCancel(order.id)}
+              className="ed-pill-ghost px-3.5 py-1 text-[11px] text-[#52504C] hover:border-[#FDA4AF] hover:bg-[#FFF1F2] hover:text-[#BE123C]"
+            >
+              Cancel
+            </button>
+          )}
+          {(delivered || cancelled) && onReorder && (
+            <button
+              type="button"
+              onClick={() => onReorder(order.id)}
+              className="ed-pill-primary inline-flex items-center gap-1.5 px-3.5 py-1 text-[11px]"
+              title="Re-runs diet, allergen & open-kitchen checks before adding to bag"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Reorder
+            </button>
+          )}
+        </div>
       </div>
 
       {cancelled ? (
@@ -118,6 +155,52 @@ export const OrderTracker: React.FC<{
               </React.Fragment>
             );
           })}
+        </div>
+      )}
+
+      {!compact && order.status_history && order.status_history.length > 0 && (
+        <div className="mt-4 border-t border-[#EFEDE8] pt-3">
+          <button
+            type="button"
+            onClick={() => setShowTimeline((v) => !v)}
+            className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[#52504C] transition hover:text-[#111111]"
+          >
+            {showTimeline ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+            Status Timeline ({order.status_history.length})
+          </button>
+
+          {showTimeline && (
+            <div className="mt-2.5 space-y-2 pl-1">
+              {order.status_history.map((entry, idx) => (
+                <div key={`${entry.status}-${idx}`} className="flex items-start gap-2.5 text-xs">
+                  <span
+                    className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                      entry.status === 'CANCELLED'
+                        ? 'bg-[#BE123C]'
+                        : entry.status === 'DELIVERED'
+                          ? 'bg-[#0F766E]'
+                          : 'bg-[#D97706]'
+                    }`}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-[10px] font-semibold text-[#111111]">
+                        {entry.status.replace(/_/g, ' ')}
+                      </span>
+                      <span className="font-mono text-[10px] tabular-nums text-[#7A7771]">
+                        {formatTime(entry.at)}
+                      </span>
+                    </div>
+                    {entry.note && <p className="text-[11px] text-[#52504C]">{entry.note}</p>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

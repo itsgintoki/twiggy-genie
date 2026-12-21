@@ -89,6 +89,16 @@ export function getUserById(db: Database.Database, userId: string): UserProfile 
   return row ? mapUserRow(row) : null;
 }
 
+function resolveDietAndAllergens(
+  rawDiet: string | undefined,
+  rawAllergens: string[] | undefined
+): { diet: Diet; allergens: string[] } {
+  const isVegan = (rawDiet || '').trim().toLowerCase() === 'vegan';
+  const diet = normalizeDiet(isVegan ? 'veg' : rawDiet || 'veg');
+  const mergedAllergens = isVegan ? [...(rawAllergens || []), 'dairy', 'egg'] : rawAllergens;
+  return { diet, allergens: normalizeAllergens(mergedAllergens) };
+}
+
 export function signupUser(
   db: Database.Database,
   input: {
@@ -109,8 +119,7 @@ export function signupUser(
   }
   const city = normalizeCity(input.city);
   const center = CITY_CENTERS[city];
-  const diet = normalizeDiet(input.diet || 'veg');
-  const allergens = normalizeAllergens(input.allergens);
+  const { diet, allergens } = resolveDietAndAllergens(input.diet || 'veg', input.allergens);
   const budget = Math.max(50, Math.round(Number(input.budget || 500)));
   const address = (input.address || '').trim() || center.defaultAddress;
   const userId = generateId('usr');
@@ -219,8 +228,10 @@ export function updateUserProfile(
   const lng = patch.city && city !== current.city ? center.lng : current.lng;
   const address = patch.address !== undefined ? patch.address.trim() || center.defaultAddress : current.address;
   const name = patch.name !== undefined ? patch.name.trim() || current.name : current.name;
-  const diet = patch.diet !== undefined ? normalizeDiet(patch.diet) : current.diet;
-  const allergens = patch.allergens !== undefined ? normalizeAllergens(patch.allergens) : current.allergens;
+  const { diet, allergens } = resolveDietAndAllergens(
+    patch.diet !== undefined ? patch.diet : current.diet,
+    patch.allergens !== undefined ? patch.allergens : current.allergens
+  );
   const budget = patch.budget !== undefined ? Math.max(50, Math.round(Number(patch.budget))) : current.budget;
 
   db.prepare(`

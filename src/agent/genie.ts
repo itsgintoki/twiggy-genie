@@ -51,10 +51,12 @@ export function getChatHistory(
       SELECT id, role, content, tool_calls_json, meta_json, created_at
       FROM chat_messages
       WHERE user_id = ? AND conversation_id = ?
-      ORDER BY created_at ASC
+      ORDER BY created_at DESC, rowid DESC
       LIMIT ?
     `)
     .all(userId, conversationId, limit) as ChatRow[];
+
+  rows.reverse();
 
   return rows.map((r) => ({
     id: r.id,

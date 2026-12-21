@@ -22,22 +22,24 @@ import { api, getStoredToken, setStoredToken, streamChatMessage } from './api';
 import { AuthScreen } from './components/AuthScreen';
 import { CartPanel } from './components/CartPanel';
 import { ExploreView } from './components/ExploreView';
+import { EvalInspector } from './components/EvalInspector';
 import { GroupOrderPage } from './components/GroupOrderPage';
 import { MarkdownLite } from './components/MarkdownLite';
 import { OrderTracker } from './components/OrderTracker';
 import { ProfileModal } from './components/ProfileModal';
 import { ToolTrace } from './components/ToolTrace';
-import type {
-  CartView,
-  ChatMessage,
-  OrderPreview,
-  OrderView,
-  PreferencesData,
-  ToolTraceEntry,
-  UserProfile,
+import {
+  CUISINE_IMAGES,
+  type CartView,
+  type ChatMessage,
+  type OrderPreview,
+  type OrderView,
+  type PreferencesData,
+  type ToolTraceEntry,
+  type UserProfile,
 } from './types';
 
-type Tab = 'chat' | 'explore' | 'orders';
+type Tab = 'chat' | 'explore' | 'orders' | 'eval';
 
 interface SpeechRecognitionInstance {
   lang: string;
@@ -407,6 +409,44 @@ function MainWorkspace() {
     }
   };
 
+  const handleReorderOrder = async (orderId: string) => {
+    setCartBusy(true);
+    try {
+      let res = await api.reorder(orderId, false);
+      if (
+        res.added.length === 0 &&
+        res.skipped.some((s) => s.code === 'CART_RESTAURANT_CONFLICT')
+      ) {
+        const replace = window.confirm(
+          `Your bag has items from another kitchen. Replace it with safe items from ${res.restaurant_name}?`
+        );
+        if (replace) {
+          res = await api.reorder(orderId, true);
+        }
+      }
+      setCart(res.cart);
+      setPreview(null);
+      setHighValueAck(false);
+      if (res.added.length > 0 && res.skipped.length === 0) {
+        showToast(
+          `Re-added ${res.added.length} safe item(s) from ${res.restaurant_name} to your bag`,
+          'ok'
+        );
+      } else if (res.added.length > 0) {
+        showToast(
+          `Added ${res.added.length} item(s); skipped ${res.skipped.length} (${res.skipped[0].code})`,
+          'ok'
+        );
+      } else if (res.skipped.length > 0) {
+        showToast(`Blocked: ${res.skipped[0].reason}`, 'err');
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not reorder', 'err');
+    } finally {
+      setCartBusy(false);
+    }
+  };
+
   const handleClearChat = async () => {
     await api.clearChat();
     setMessages([]);
@@ -475,6 +515,7 @@ function MainWorkspace() {
                 label: orders.length ? `Orders (${orders.length})` : 'Orders',
                 icon: Package,
               },
+              { id: 'eval', label: 'Safety', icon: ShieldCheck },
             ] as const
           ).map((item) => {
             const Icon = item.icon;
@@ -657,7 +698,7 @@ function MainWorkspace() {
                         </button>
                       </div>
 
-                      {/* Quick food category pills */}
+                      {/* Quick food category pills with mini cuisine thumbnails */}
                       <div className="mt-5 flex flex-wrap gap-2">
                         {[
                           'Biryani',
@@ -672,8 +713,15 @@ function MainWorkspace() {
                             key={cat}
                             type="button"
                             onClick={() => sendMessage(`Show me safe ${cat} dishes under ₹350`)}
-                            className="rounded-full border border-[#E5E2DC] bg-white px-3.5 py-1.5 text-xs font-medium text-[#52504C] transition hover:border-[#D97706]/50 hover:bg-[#FFFBEB] hover:text-[#B45309]"
+                            className="inline-flex items-center gap-2 rounded-full border border-[#E5E2DC] bg-white py-1 pl-1 pr-3.5 text-xs font-medium text-[#52504C] transition hover:border-[#D97706]/50 hover:bg-[#FFFBEB] hover:text-[#B45309]"
                           >
+                            {CUISINE_IMAGES[cat] && (
+                              <img
+                                src={CUISINE_IMAGES[cat]}
+                                alt=""
+                                className="h-6 w-6 rounded-full object-cover"
+                              />
+                            )}
                             {cat}
                           </button>
                         ))}
@@ -879,12 +927,15 @@ function MainWorkspace() {
                       key={order.id}
                       order={order}
                       onCancel={handleCancelOrder}
+                      onReorder={handleReorderOrder}
                     />
                   ))
                 )}
               </div>
             </div>
           )}
+
+          {tab === 'eval' && <EvalInspector onToast={showToast} />}
         </main>
 
         {/* Desktop Right Cart Panel */}

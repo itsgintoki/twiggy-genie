@@ -12,6 +12,7 @@ import {
 import { api } from '../api';
 import {
   CITIES,
+  CUISINE_IMAGES,
   CUISINE_OPTIONS,
   type DishView,
   type RestaurantView,
@@ -178,24 +179,50 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
           </button>
         </div>
 
-        {/* One-tap food category pills */}
+        {/* One-tap cuisine photo cards */}
         {!selected && (
           <>
-            <div className="mb-5 flex flex-wrap items-center gap-2">
-              {['', ...CUISINE_OPTIONS].map((cat) => {
+            <div className="mb-5 flex gap-2.5 overflow-x-auto pb-1">
+              <button
+                type="button"
+                onClick={() => setCuisine('')}
+                className={`group flex shrink-0 flex-col items-center gap-1.5 rounded-2xl border p-2 text-center transition ${
+                  cuisine === ''
+                    ? 'border-[#111111] bg-[#111111] text-white'
+                    : 'border-[#E5E2DC] bg-white text-[#52504C] hover:border-[#D97706]/50 hover:bg-[#FFFBEB]'
+                }`}
+              >
+                <div className="flex h-12 w-20 items-center justify-center rounded-xl bg-[#EFEDE8] font-editorial text-sm font-medium text-[#111111]">
+                  All
+                </div>
+                <span className="text-[10px] font-semibold tracking-wide">All Cuisines</span>
+              </button>
+              {CUISINE_OPTIONS.map((cat) => {
                 const active = cuisine === cat;
+                const img = CUISINE_IMAGES[cat];
                 return (
                   <button
-                    key={cat || 'all'}
+                    key={cat}
                     type="button"
-                    onClick={() => setCuisine(cat)}
-                    className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
+                    onClick={() => setCuisine(active ? '' : cat)}
+                    className={`group flex shrink-0 flex-col items-center gap-1.5 rounded-2xl border p-2 text-center transition ${
                       active
                         ? 'border-[#111111] bg-[#111111] text-white'
-                        : 'border-[#E5E2DC] bg-white text-[#52504C] hover:border-[#D97706]/50 hover:bg-[#FFFBEB] hover:text-[#B45309]'
+                        : 'border-[#E5E2DC] bg-white text-[#52504C] hover:border-[#D97706]/50 hover:bg-[#FFFBEB]'
                     }`}
                   >
-                    {cat || 'All Cuisines'}
+                    {img ? (
+                      <img
+                        src={img}
+                        alt={cat}
+                        className="h-12 w-20 rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]"
+                      />
+                    ) : (
+                      <div className="flex h-12 w-20 items-center justify-center rounded-xl bg-[#F0FDFA] font-editorial text-xs font-medium text-[#0F766E]">
+                        {cat}
+                      </div>
+                    )}
+                    <span className="text-[10px] font-semibold tracking-wide">{cat}</span>
                   </button>
                 );
               })}
@@ -203,17 +230,17 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
 
             {/* Subtle featured editorial banner */}
             <div className="ed-surface mb-6 grid items-center gap-4 overflow-hidden rounded-3xl p-4 sm:grid-cols-[180px_1fr] sm:p-5">
-              <div className="overflow-hidden rounded-2xl bg-[#EEF1EC]">
+              <div className="overflow-hidden rounded-2xl bg-[#EFEDE8]">
                 <img
-                  src="/hero-dish.jpg"
-                  alt="Curated kitchen dish"
+                  src={(cuisine && CUISINE_IMAGES[cuisine]) || '/hero-dish.jpg'}
+                  alt={cuisine || 'Curated kitchen dish'}
                   className="aspect-[16/10] w-full object-cover sm:aspect-[4/3]"
                 />
               </div>
               <div className="px-1">
                 <div className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#B45309]">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#D97706]" />
-                  Curated in {city}
+                  {cuisine ? `${cuisine} in ${city}` : `Curated in ${city}`}
                 </div>
                 <h2 className="font-editorial mt-1.5 text-2xl font-medium tracking-[-0.025em] text-[#111111]">
                   Every dish screened for{' '}

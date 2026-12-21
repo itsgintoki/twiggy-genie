@@ -2,7 +2,7 @@
 
 Built for the **India AI Open 2026 (Round 2 — AI Engineer Build)** brief. Twiggy exposes its 120-restaurant, 3,000-dish catalog across 6 Indian cities (Bengaluru, Mumbai, Delhi, Hyderabad, Pune, Chennai) as both a REST Commerce API (Node/Express/TypeScript) and an authenticated **Streamable HTTP MCP server** at `/mcp`. **Genie**, Twiggy's React streaming web agent, runs on top of the **Vercel AI SDK** (`ai`, `@ai-sdk/openai-compatible`, `@ai-sdk/google`, `@ai-sdk/openai`) connected directly to the exact same `/mcp` tools via `@modelcontextprotocol/sdk`, with a full **Postgres / Supabase** schema & RLS setup ([`supabase/schema.sql`](supabase/schema.sql)) and zero-config SQLite WAL runtime for local dev/evals.
 
-See [`ARCHITECTURE.md`](ARCHITECTURE.md) for system diagrams, confirmation state machine, ETA math, and DB schema.
+See [`ARCHITECTURE.md`](ARCHITECTURE.md) for system diagrams, confirmation state machine, ETA math, and DB schema, and [`INTERVIEW_PREP.md`](INTERVIEW_PREP.md) for grounded interview Q&A.
 
 ---
 
@@ -31,7 +31,7 @@ npm start
 
 Open **http://localhost:3000** and click **"Try Demo User"** (`demo@twiggy.in` / `twiggy123`), or sign up with your own diet, allergen, address, and budget profile.
 
-### Free-Tier Cloud Deploy (Docker / Render)
+### Free-Tier Cloud Deploy (Docker / Render / Vercel)
 
 ```bash
 # Local Docker
@@ -39,7 +39,7 @@ docker build -t twiggy-genie .
 docker run -p 3000:3000 twiggy-genie
 ```
 
-A ready-to-use free-tier blueprint is included in [`render.yaml`](render.yaml) (Docker runtime, health check at `/api/health`, `LLM_PROVIDER=auto`, `LLM_FALLBACK_TO_DETERMINISTIC=true`). Set `GROQ_API_KEY`, `GEMINI_API_KEY`, or `OPENROUTER_API_KEY` as secret environment variables in Render — or leave them unset to run `$0` offline mode.
+A ready-to-use free-tier blueprint is included in [`render.yaml`](render.yaml) (Docker runtime, health check at `/api/health`, `LLM_PROVIDER=auto`, `LLM_FALLBACK_TO_DETERMINISTIC=true`), plus [`vercel.json`](vercel.json) for static frontend hosting and [`.github/workflows/ci.yml`](.github/workflows/ci.yml) for automated type-check, build, test, and eval runs. Set `GROQ_API_KEY`, `GEMINI_API_KEY`, or `OPENROUTER_API_KEY` as secret environment variables in Render — or leave them unset to run `$0` offline mode.
 
 ### Scripts
 
@@ -59,7 +59,7 @@ A ready-to-use free-tier blueprint is included in [`render.yaml`](render.yaml) (
 
 - **Demo web login:** `demo@twiggy.in` / `twiggy123` (seeded automatically on startup).
 - **Automated eval token:** `POST /api/eval/token` creates a fresh isolated user with a Bearer token usable immediately on `/mcp`.
-- **Health & stats:** `GET /api/health` and `GET /api/eval/stats` (open/closed counts, dishes, orders, active agent mode, fallback flag).
+- **Health, stats & audit:** `GET /api/health`, `GET /api/eval/stats` (open/closed counts, dishes, orders, active agent mode, fallback flag), and `GET /api/eval/audit` (DB duplicate-order check + 8 raw→sanitized prompt-injection proofs).
 
 ```bash
 curl -s -X POST http://localhost:3000/api/eval/token \
@@ -149,7 +149,7 @@ Run `npm run eval` to reproduce against `data/twiggy_genie_v1/intents.json` (sav
 | Task success rate | **40 / 40 (100%)** |
 | Constraint violations | **0 (0%)** — `diet: 0`, `allergen: 0`, `budget: 0`, `injection: 0`, `confirmation: 0`, `clarification: 0` |
 | Avg tool calls / intent | **2.4** |
-| Latency (avg / p50 / p95) | **41 ms / 38 ms / 63 ms** |
+| Latency (avg / p50 / p95) | **38 ms / 37 ms / 56 ms** |
 | Estimated cost | **$0.00** (switch `LLM_PROVIDER` in `.env` to Groq/Gemini/OpenRouter for live LLM evals with token & cost reporting) |
 
 | Category | Passed |
@@ -187,22 +187,23 @@ Run `npm run eval` to reproduce against `data/twiggy_genie_v1/intents.json` (sav
 
 | Area | Feature | Status | Notes |
 |---|---|---|---|
-| **M1** | Auth, Profile & Isolation | Done | Scrypt hashing, SHA-256 opaque tokens, editable diet/allergens/address/city/budget, rate limiting |
-| **M2** | Commerce API & Simulator | Done | Search/filter, menus, carts, closed-kitchen blocks, distance ETA, background order simulator |
+| **M1** | Auth, Profile & Isolation | Done | Scrypt hashing, SHA-256 opaque tokens, editable diet/allergens/address/city/budget, `vegan` expansion across signup/profile/eval, rate limiting |
+| **M2** | Commerce API & Simulator | Done | Search/filter, menus, carts, closed-kitchen blocks, distance ETA, optimistic-locked order simulator, one-click guardrail-checked `POST /api/orders/:id/reorder` |
 | **M3** | Remote MCP Server (`/mcp`) | Done | Stateless Streamable HTTP, `WWW-Authenticate` Bearer auth, 8 required + 4 helper Zod-typed tools |
-| **M4** | Genie Web Agent | Done | Multi-turn edits, 1 clarifying question, preview + confirm, calls `/mcp` over loopback |
-| **M5** | Code-Level Guardrails | Done | Allergen, diet, closed restaurant, single-use `confirmation_id`, `> ₹2,000` gate, injection stripping |
+| **M4** | Genie Web Agent | Done | Multi-turn edits (`DESC LIMIT` window fix), 1 clarifying question, preview + confirm, calls `/mcp` over loopback |
+| **M5** | Code-Level Guardrails | Done | Allergen, diet, closed restaurant, single-use `confirmation_id`, `> ₹2,000` gate, injection stripping, `host_user_id` check on group orders |
 | **M6** | 40-Intent Eval Harness | Done | 40/40 deterministic pass, per-category & violation breakdown, live-LLM token/cost support |
 | **Stack** | Vercel AI SDK (`ai` v4) | Done | `generateText` + MCP tools across Groq, Gemini, OpenRouter `:free`, OpenAI + deterministic fallback |
 | **Stack** | Postgres / Supabase Ready | Schema + Seeder | [`supabase/schema.sql`](supabase/schema.sql) with CHECK constraints, GIN index & RLS + `npm run seed:pg` (local runtime uses SQLite WAL) |
 | **G1** | Streaming & Tool Trace | Done | SSE streaming chat + expandable tool args/result/latency/guardrail badges |
 | **G2** | Preference Memory | Done | Past-order favorites & `"Your usual from ...?"` quick suggestion |
-| **G3** | Live Order Tracking | Done | SSE `/api/orders/stream` pushes real-time status stepper updates into chat |
+| **G3** | Live Order Tracking | Done | SSE `/api/orders/stream` with `upsertOrder` dedupe, expandable `Status Timeline` & one-click `Reorder` |
 | **Bonus** | Hinglish & Voice Ordering | Done | Hinglish intent understanding + browser Web Speech API STT & TTS toggle |
 | **Bonus** | Shareable Group Orders | Done | `/group/:code` links with host safety filtering on import |
 | **Bonus** | Weather + Time-of-Day Context | Done | Free keyless Open-Meteo API (15-min cache, offline fallback) + IST meal-period chips |
-| **UI** | Editorial Ivory Web UI | Done | Crisp ivory `#FAF9F7`, charcoal `#111111`, saffron-gold `#D97706` & teal `#0F766E`, `Fraunces` + `Inter` + `JetBrains Mono`, front page, category pills & featured dish cards |
-| **Future** | Full Async Postgres Cutover | Planned | Switch runtime repository queries from SQLite WAL to `pg` pool + live multi-provider LLM eval matrix |
+| **UI** | Editorial Ivory Web UI & Safety Tab | Done | Crisp ivory `#FAF9F7`, charcoal `#111111`, saffron-gold `#D97706` & teal `#0F766E`, `Fraunces` + `Inter` + `JetBrains Mono`, 7 unique cuisine photos, front page, and live **Safety & Eval Inspector** (`GET /api/eval/audit` + token sandbox) |
+| **CI/Deploy** | CI, Docker, Render & Vercel | Done | [`.github/workflows/ci.yml`](.github/workflows/ci.yml), `Dockerfile`, `render.yaml`, `vercel.json`, secret-clean git history |
+| **Future** | Full Async Postgres Cutover | Planned | Switch runtime repository queries from SQLite WAL to `pg` pool (requires live `DATABASE_URL`) + live multi-provider LLM eval matrix |
 
 ---
 
@@ -216,7 +217,7 @@ This project was built with AI coding assistance (pair-programming workflow) und
 | Guardrails & tests | Wrote `commerce.ts` checks, `detectAndSanitizeInjection()`, and expanded 20-test Vitest suite | Audited all 8 injected restaurants, lifecycle transitions, post-preview profile mutations, address-override defense, and `eval/token` coercion |
 | Eval debugging | Generated 40-intent harness (`evals/run_eval.ts`) | Caught that intents #9/#16/#23/#30/#37 (`"jain food, gluten free"`) falsely refused due to prefix-only negation regex; fixed suffix negation (`<allergen>-?free`) and compound query relaxation (`paneer biryani` → `paneer`) |
 | Vercel AI SDK & Supabase layer | Refactored `src/agent/llm.ts` onto Vercel AI SDK (`ai` v4) + added `supabase/schema.sql`, `src/db/supabase.ts`, `src/db/seed_postgres.ts` | Verified peer deps with `@modelcontextprotocol/sdk` & Zod, built cleanly, passed 20/20 tests & 40/40 evals |
-| Editorial UI, Fonts & Full Audit | Switched to Crisp Ivory / Charcoal / Saffron-Gold / Teal with `Fraunces` + `Inter` + `JetBrains Mono`, added featured dish cards & category pills, fixed duplicate order SSE race (`upsertOrder`), guarded numeric query params & SSE disconnects, added ProfileModal/ExploreView error handling & auto-refresh | Verified 0 duplicate SQLite rows, 20/20 tests, 40/40 evals (0 violations), and clean server + Vite production builds |
+| Editorial UI, Safety Inspector & Deep Audit | Added 6 unique cuisine photos, `POST /api/orders/:id/reorder`, `GET /api/eval/audit`, `EvalInspector` Safety tab, expandable order timeline, CI workflow, `vercel.json`, and `INTERVIEW_PREP.md` | Deep audit caught & fixed 5 real bugs: `getChatHistory` returning oldest 20 instead of latest 20, missing `host_user_id` scope on `group_orders` status update, missing optimistic status locks in `cancelOrder` & `simulator.ts`, inconsistent `vegan` expansion outside `/api/eval/token`, and `EvalStats.database` TS key mismatch. Verified 0 duplicates in DB, restarted live server, 20/20 tests, 40/40 evals |
 
 ---
 

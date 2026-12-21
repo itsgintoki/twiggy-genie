@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check server
+        run: npx tsc -p tsconfig.server.json --noEmit
+
+      - name: Type-check web
+        run: npx tsc -p tsconfig.web.json --noEmit
+
+      - name: Production build
+        run: npm run build
+
+      - name: Run security & MCP test suite
+        run: npm test
+
+      - name: Run 40-intent end-to-end eval harness
+        run: npm run eval
