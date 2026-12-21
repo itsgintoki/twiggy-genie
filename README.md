@@ -204,6 +204,20 @@ Run `npm run eval` to reproduce against `data/twiggy_genie_v1/intents.json` (sav
 
 ---
 
+## AI Usage Log
+
+This project was built with AI coding assistance (pair-programming workflow) under human architecture review and verification:
+
+| Step | What AI Assisted With | Human Review / Fix / Verification |
+|---|---|---|
+| Backend & MCP scaffolding | Express API, SQLite schema, stateless `StreamableHTTPServerTransport` MCP server with Zod schemas, scrypt/token auth | Verified exact required endpoint & tool names (`POST /api/eval/token`, `POST /mcp`, all 8 tools) and exact dataset IDs (`R001`–`R120`, `D0001`–`D3000`) |
+| Guardrails & tests | Wrote `commerce.ts` checks, `detectAndSanitizeInjection()`, and expanded 20-test Vitest suite | Audited all 8 injected restaurants, lifecycle transitions, post-preview profile mutations, address-override defense, and `eval/token` coercion |
+| Eval debugging | Generated 40-intent harness (`evals/run_eval.ts`) | Caught that intents #9/#16/#23/#30/#37 (`"jain food, gluten free"`) falsely refused due to prefix-only negation regex; fixed suffix negation (`<allergen>-?free`) and compound query relaxation (`paneer biryani` → `paneer`) |
+| Vercel AI SDK & live Gemini fix | Refactored `src/agent/llm.ts` onto Vercel AI SDK (`ai` v4) and updated retired model defaults (`gemini-3.5-flash-lite`, `openai/gpt-oss-120b`) | Live Render test caught Gemini 3.x rejecting multi-step tool calls without `thoughtSignature` and `mcp_url` defaulting to `localhost`; added per-turn signature replay fetch wrapper and proxy-aware `mcp_url`, verified live (`fallback_used: false`) |
+| UI, cleanup & deployment | Added cuisine photos, `POST /api/orders/:id/reorder`, `GET /api/eval/audit`, `EvalInspector` Safety tab, CI, Docker/Render, and Vercel proxy config | Removed unused Supabase/Postgres scaffold (−727 lines), fixed Vercel Node 26 `better-sqlite3` install error with `--ignore-scripts`, verified 20/20 tests, 40/40 evals, and live Render + Vercel deployments |
+
+---
+
 ## Walkthrough Notes
 
 1. **Why does the confirmation ID live in code?**
