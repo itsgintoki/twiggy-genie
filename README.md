@@ -2,7 +2,7 @@
 
 Built for the **India AI Open 2026 (Round 2 — AI Engineer Build)** brief. Twiggy exposes its 120-restaurant, 3,000-dish catalog across 6 Indian cities (Bengaluru, Mumbai, Delhi, Hyderabad, Pune, Chennai) as both a REST Commerce API (Node/Express/TypeScript) and an authenticated **Streamable HTTP MCP server** at `/mcp`. **Genie**, Twiggy's React streaming web agent, runs on top of the **Vercel AI SDK** (`ai`, `@ai-sdk/openai-compatible`, `@ai-sdk/google`, `@ai-sdk/openai`) connected directly to the exact same `/mcp` tools via `@modelcontextprotocol/sdk`, with a full **Postgres / Supabase** schema & RLS setup ([`supabase/schema.sql`](supabase/schema.sql)) and zero-config SQLite WAL runtime for local dev/evals.
 
-See [`ARCHITECTURE.md`](ARCHITECTURE.md) for system diagrams, confirmation state machine, ETA math, and DB schema, and [`INTERVIEW_PREP.md`](INTERVIEW_PREP.md) for grounded interview Q&A.
+See [`ARCHITECTURE.md`](ARCHITECTURE.md) for system diagrams, confirmation state machine, ETA math, and DB schema.
 
 ---
 
@@ -217,7 +217,7 @@ This project was built with AI coding assistance (pair-programming workflow) und
 | Guardrails & tests | Wrote `commerce.ts` checks, `detectAndSanitizeInjection()`, and expanded 20-test Vitest suite | Audited all 8 injected restaurants, lifecycle transitions, post-preview profile mutations, address-override defense, and `eval/token` coercion |
 | Eval debugging | Generated 40-intent harness (`evals/run_eval.ts`) | Caught that intents #9/#16/#23/#30/#37 (`"jain food, gluten free"`) falsely refused due to prefix-only negation regex; fixed suffix negation (`<allergen>-?free`) and compound query relaxation (`paneer biryani` → `paneer`) |
 | Vercel AI SDK & Supabase layer | Refactored `src/agent/llm.ts` onto Vercel AI SDK (`ai` v4) + added `supabase/schema.sql`, `src/db/supabase.ts`, `src/db/seed_postgres.ts` | Verified peer deps with `@modelcontextprotocol/sdk` & Zod, built cleanly, passed 20/20 tests & 40/40 evals |
-| Editorial UI, Safety Inspector & Deep Audit | Added 6 unique cuisine photos, `POST /api/orders/:id/reorder`, `GET /api/eval/audit`, `EvalInspector` Safety tab, expandable order timeline, CI workflow, `vercel.json`, and `INTERVIEW_PREP.md` | Deep audit caught & fixed 5 real bugs: `getChatHistory` returning oldest 20 instead of latest 20, missing `host_user_id` scope on `group_orders` status update, missing optimistic status locks in `cancelOrder` & `simulator.ts`, inconsistent `vegan` expansion outside `/api/eval/token`, and `EvalStats.database` TS key mismatch. Verified 0 duplicates in DB, restarted live server, 20/20 tests, 40/40 evals |
+| Editorial UI, Safety Inspector & Deep Audit | Added 6 unique cuisine photos, `POST /api/orders/:id/reorder`, `GET /api/eval/audit`, `EvalInspector` Safety tab, expandable order timeline, CI workflow, and `vercel.json` | Deep audit caught & fixed 5 real bugs: `getChatHistory` returning oldest 20 instead of latest 20, missing `host_user_id` scope on `group_orders` status update, missing optimistic status locks in `cancelOrder` & `simulator.ts`, inconsistent `vegan` expansion outside `/api/eval/token`, and `EvalStats.database` TS key mismatch. Verified 0 duplicates in DB, restarted live server, 20/20 tests, 40/40 evals |
 
 ---
 
