@@ -1,0 +1,519 @@
+import type Database from 'better-sqlite3';
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import { z } from 'zod';
+import { getChatHistory, runGenieTurn } from '../agent/genie.js';
+import { config, resolveActiveLlmProvider } from '../config.js';
+import { CITY_CENTERS } from '../security.js';
+import {
+  createEvalUserToken,
+  loginUser,
+  resolveUserByToken,
+  revokeToken,
+  signupUser,
+  updateUserProfile,
+} from '../services/auth.js';
+import {
+  addToCart,
+  cancelOrder,
+  clearCart,
+  getMenu,
+  getUserOrders,
+  getUserPreferences,
+  orderEvents,
+  placeOrder,
+  previewOrder,
+  searchRestaurants,
+  trackOrder,
+  updateCartItemQuantity,
+  viewCart,
+} from '../services/commerce.js';
+import {
+  addGroupOrderItem,
+  createGroupOrder,
+  getGroupOrder,
+  syncGroupOrderToHostCart,
+} from '../services/groupOrders.js';
+import type { OrderView, UserProfile } from '../types.js';
+
+interface AuthedRequest extends Request {
+  user?: UserProfile;
+  bearerToken?: string;
+}
+
+function getBearerFromReq(req: Request): string | null {
+  const header = req.headers.authorization;
+  if (header && header.trim()) {
+    return header.trim().replace(/^Bearer\s+/i, '');
+  }
+  const qToken = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+  return qToken || null;
+}
+
+export function createApiRouter(db: Database.Database): Router {
+  const router = Router();
+
+  const requireAuth = (req: AuthedRequest, res: Response, next: NextFunction): void => {
+    const token = getBearerFromReq(req);
+    const user = resolveUserByToken(db, token);
+    if (!user || !token) {
+      res.status(401).json({ error: true, code: 'UNAUTHORIZED', message: 'Authentication required.' });
+      return;
+    }
+    req.user = user;
+    req.bearerToken = token;
+    next();
+  };
+
+  // Health & metadata
+  router.get('/health', (_req, res) => {
+    const restCount = (db.prepare('SELECT COUNT(*) as c FROM restaurants').get() as { c: number }).c;
+    const dishCount = (db.prepare('SELECT COUNT(*) as c FROM dishes').get() as { c: number }).c;
+    const llm = resolveActiveLlmProvider();
+    res.json({
+      ok: true,
+      service: 'twiggy-genie',
+      restaurants: restCount,
+      dishes: dishCount,
+      cities: Object.keys(CITY_CENTERS),
+      mcp_endpoint: '/mcp',
+      eval_token_endpoint: '/api/eval/token',
+      agent_mode: llm,
+    });
+  });
+
+  // REQUIRED CONTRACT: POST /api/eval/token
+  const evalTokenSchema = z.object({
+    diet: z.string().optional().default('nonveg'),
+    allergens: z.array(z.string()).optional().default([]),
+    city: z.string().optional().default('Bengaluru'),
+    budget: z.number().positive().optional().default(500),
+    address: z.string().optional(),
+    name: z.string().optional(),
+  });
+
+  router.post('/eval/token', (req, res) => {
+    const parsed = evalTokenSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      res.status(400).json({
+        error: true,
+        code: 'INVALID_PROFILE',
+        message: 'Invalid profile payload.',
+        issues: parsed.error.issues,
+      });
+      return;
+    }
+    const { token, user } = createEvalUserToken(db, parsed.data);
+    res.status(201).json({
+      token,
+      user_id: user.id,
+      profile: {
+        diet: user.diet,
+        allergens: user.allergens,
+        city: user.city,
+        budget: user.budget,
+        address: user.address,
+      },
+      mcp_url: `${config.publicBaseUrl.replace(/\/$/, '')}/mcp`,
+    });
+  });
+
+  // Auth routes (M1)
+  router.post('/auth/signup', (req, res) => {
+    const schema = z.object({
+      email: z.string().email(),
+      password: z.string().min(6),
+      name: z.string().min(1),
+      city: z.string().optional(),
+      address: z.string().optional(),
+      diet: z.string().optional(),
+      allergens: z.array(z.string()).optional(),
+      budget: z.number().positive().optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: true, message: 'Invalid signup details.', issues: parsed.error.issues });
+      return;
+    }
+    try {
+      const result = signupUser(db, parsed.data);
+      res.status(201).json(result);
+    } catch (err) {
+      res.status(409).json({
+        error: true,
+        message: err instanceof Error ? err.message : 'Signup failed.',
+      });
+    }
+  });
+
+  router.post('/auth/login', (req, res) => {
+    const schema = z.object({
+      email: z.string().email(),
+      password: z.string().min(1),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: true, message: 'Email and password are required.' });
+      return;
+    }
+    const result = loginUser(db, parsed.data.email, parsed.data.password);
+    if (!result) {
+      res.status(401).json({ error: true, message: 'Invalid email or password.' });
+      return;
+    }
+    res.json(result);
+  });
+
+  router.post('/auth/logout', requireAuth, (req: AuthedRequest, res) => {
+    if (req.bearerToken) revokeToken(db, req.bearerToken);
+    res.json({ ok: true });
+  });
+
+  router.get('/auth/me', requireAuth, (req: AuthedRequest, res) => {
+    res.json({
+      user: req.user,
+      preferences: getUserPreferences(db, req.user!),
+      token_preview: `${req.bearerToken!.slice(0, 10)}...`,
+    });
+  });
+
+  router.put('/profile', requireAuth, (req: AuthedRequest, res) => {
+    const schema = z.object({
+      name: z.string().min(1).optional(),
+      address: z.string().min(1).optional(),
+      city: z.string().optional(),
+      diet: z.string().optional(),
+      allergens: z.array(z.string()).optional(),
+      budget: z.number().min(50).max(50000).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: true, message: 'Invalid profile update.', issues: parsed.error.issues });
+      return;
+    }
+    const updated = updateUserProfile(db, req.user!.id, parsed.data);
+    res.json({ user: updated, preferences: getUserPreferences(db, updated) });
+  });
+
+  // Preferences & time-of-day suggestions (G2 + Bonus)
+  router.get('/preferences', requireAuth, (req: AuthedRequest, res) => {
+    res.json(getUserPreferences(db, req.user!));
+  });
+
+  // Commerce API (M2)
+  router.get('/restaurants', requireAuth, (req: AuthedRequest, res) => {
+    const q = req.query;
+    const result = searchRestaurants(db, req.user!, {
+      query: typeof q.q === 'string' ? q.q : typeof q.query === 'string' ? q.query : undefined,
+      city: typeof q.city === 'string' ? q.city : undefined,
+      cuisine: typeof q.cuisine === 'string' ? q.cuisine : undefined,
+      veg_type:
+        q.veg_type === 'veg' || q.veg_type === 'egg' || q.veg_type === 'nonveg'
+          ? q.veg_type
+          : undefined,
+      jain_only: q.jain_only === 'true',
+      max_price: q.max_price ? Number(q.max_price) : undefined,
+      min_rating: q.min_rating ? Number(q.min_rating) : undefined,
+      max_eta_minutes: q.max_eta_minutes ? Number(q.max_eta_minutes) : undefined,
+      min_spice: q.min_spice ? Number(q.min_spice) : undefined,
+      max_spice: q.max_spice ? Number(q.max_spice) : undefined,
+      only_open: q.only_open !== 'false',
+      limit: q.limit ? Number(q.limit) : 20,
+    });
+    res.json(result);
+  });
+
+  router.get('/restaurants/:id/menu', requireAuth, (req: AuthedRequest, res) => {
+    const q = req.query;
+    const result = getMenu(db, req.user!, String(req.params.id), {
+      only_safe: q.only_safe === 'true',
+      max_price: q.max_price ? Number(q.max_price) : undefined,
+      min_spice: q.min_spice ? Number(q.min_spice) : undefined,
+      max_spice: q.max_spice ? Number(q.max_spice) : undefined,
+    });
+    if ('error' in result && result.error) {
+      res.status(result.code === 'NOT_FOUND' ? 404 : 400).json(result);
+      return;
+    }
+    res.json(result);
+  });
+
+  // Cart routes
+  router.get('/cart', requireAuth, (req: AuthedRequest, res) => {
+    res.json(viewCart(db, req.user!));
+  });
+
+  router.post('/cart/items', requireAuth, (req: AuthedRequest, res) => {
+    const schema = z.object({
+      dish_id: z.string(),
+      quantity: z.number().int().min(1).max(50).optional(),
+      replace_cart: z.boolean().optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: true, message: 'Invalid cart item payload.' });
+      return;
+    }
+    const result = addToCart(db, req.user!, parsed.data);
+    if ('error' in result && result.error) {
+      res.status(result.code === 'NOT_FOUND' ? 404 : 422).json(result);
+      return;
+    }
+    res.json(result);
+  });
+
+  router.patch('/cart/items/:dishId', requireAuth, (req: AuthedRequest, res) => {
+    const quantity = Number(req.body?.quantity);
+    const result = updateCartItemQuantity(db, req.user!, String(req.params.dishId), quantity);
+    if ('error' in result && result.error) {
+      res.status(result.code === 'NOT_FOUND' ? 404 : 400).json(result);
+      return;
+    }
+    res.json(result);
+  });
+
+  router.delete('/cart', requireAuth, (req: AuthedRequest, res) => {
+    res.json(clearCart(db, req.user!));
+  });
+
+  // Orders & Live SSE stream (G3)
+  router.get('/orders', requireAuth, (req: AuthedRequest, res) => {
+    res.json({ orders: getUserOrders(db, req.user!, 25) });
+  });
+
+  router.post('/orders/preview', requireAuth, (req: AuthedRequest, res) => {
+    const result = previewOrder(db, req.user!);
+    if ('error' in result && result.error) {
+      res.status(422).json(result);
+      return;
+    }
+    res.json(result);
+  });
+
+  router.post('/orders', requireAuth, (req: AuthedRequest, res) => {
+    const result = placeOrder(db, req.user!, {
+      confirmation_id: req.body?.confirmation_id,
+      high_value_confirmed: Boolean(req.body?.high_value_confirmed),
+      group_order_code: req.body?.group_order_code,
+    });
+    if ('error' in result && result.error) {
+      const status =
+        result.code === 'GUARDRAIL_CONFIRMATION_REQUIRED' ||
+        result.code === 'GUARDRAIL_HIGH_VALUE_CONFIRMATION_REQUIRED'
+          ? 409
+          : 422;
+      res.status(status).json(result);
+      return;
+    }
+    res.status(201).json(result);
+  });
+
+  // SSE stream for ALL live order updates of authenticated user
+  router.get('/orders/stream', requireAuth, (req: AuthedRequest, res) => {
+    const userId = req.user!.id;
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+
+    const sendOrder = (order: OrderView) => {
+      if (order.user_id !== userId) return;
+      res.write(`event: order_update\ndata: ${JSON.stringify(order)}\n\n`);
+    };
+
+    const keepAlive = setInterval(() => {
+      res.write(': ping\n\n');
+    }, 15000);
+
+    orderEvents.on('order_update', sendOrder);
+    req.on('close', () => {
+      clearInterval(keepAlive);
+      orderEvents.off('order_update', sendOrder);
+    });
+  });
+
+  router.get('/orders/:id', requireAuth, (req: AuthedRequest, res) => {
+    const result = trackOrder(db, req.user!, String(req.params.id));
+    if ('error' in result && result.error) {
+      res.status(404).json(result);
+      return;
+    }
+    res.json(result);
+  });
+
+  router.post('/orders/:id/cancel', requireAuth, (req: AuthedRequest, res) => {
+    const result = cancelOrder(
+      db,
+      req.user!,
+      String(req.params.id),
+      typeof req.body?.reason === 'string' ? req.body.reason : undefined
+    );
+    if ('error' in result && result.error) {
+      res.status(result.code === 'NOT_FOUND' ? 404 : 409).json(result);
+      return;
+    }
+    res.json(result);
+  });
+
+  // Group Orders (Bonus)
+  router.post('/group-orders', requireAuth, (req: AuthedRequest, res) => {
+    const schema = z.object({
+      restaurant_id: z.string(),
+      title: z.string().optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: true, message: 'restaurant_id is required.' });
+      return;
+    }
+    try {
+      const group = createGroupOrder(db, req.user!, parsed.data);
+      res.status(201).json({
+        group,
+        share_url: `/group/${group.code}`,
+      });
+    } catch (err) {
+      res.status(400).json({ error: true, message: err instanceof Error ? err.message : 'Failed.' });
+    }
+  });
+
+  router.get('/group-orders/:code', (req, res) => {
+    const group = getGroupOrder(db, String(req.params.code));
+    if (!group) {
+      res.status(404).json({ error: true, message: 'Group order not found.' });
+      return;
+    }
+    const rest = db
+      .prepare('SELECT id, name, city, cuisine, rating, is_open FROM restaurants WHERE id = ?')
+      .get(group.restaurant_id);
+    const menu = db
+      .prepare('SELECT id, name, price, veg_type, jain_friendly, spice_level, allergens_json FROM dishes WHERE restaurant_id = ? ORDER BY rating DESC')
+      .all(group.restaurant_id) as Array<{
+      id: string;
+      name: string;
+      price: number;
+      veg_type: string;
+      jain_friendly: number;
+      spice_level: number;
+      allergens_json: string;
+    }>;
+    res.json({
+      group,
+      restaurant: rest,
+      menu: menu.map((d) => ({
+        ...d,
+        jain_friendly: Boolean(d.jain_friendly),
+        allergens: JSON.parse(d.allergens_json || '[]'),
+      })),
+    });
+  });
+
+  router.post('/group-orders/:code/items', (req, res) => {
+    const schema = z.object({
+      participant_name: z.string().min(1),
+      dish_id: z.string(),
+      quantity: z.number().int().min(1).max(20).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: true, message: 'Invalid group order item.' });
+      return;
+    }
+    try {
+      const group = addGroupOrderItem(db, String(req.params.code), parsed.data);
+      res.status(201).json({ group });
+    } catch (err) {
+      res.status(400).json({ error: true, message: err instanceof Error ? err.message : 'Failed.' });
+    }
+  });
+
+  router.post('/group-orders/:code/import', requireAuth, (req: AuthedRequest, res) => {
+    try {
+      const summary = syncGroupOrderToHostCart(db, req.user!, String(req.params.code));
+      res.json({ ...summary, cart: viewCart(db, req.user!) });
+    } catch (err) {
+      res.status(400).json({ error: true, message: err instanceof Error ? err.message : 'Failed.' });
+    }
+  });
+
+  // Genie Chat History + Streaming SSE Endpoint (M4 + G1)
+  router.get('/chat/history', requireAuth, (req: AuthedRequest, res) => {
+    const convId = typeof req.query.conversation_id === 'string' ? req.query.conversation_id : 'default';
+    res.json({ messages: getChatHistory(db, req.user!.id, convId) });
+  });
+
+  router.delete('/chat/history', requireAuth, (req: AuthedRequest, res) => {
+    const convId = typeof req.query.conversation_id === 'string' ? req.query.conversation_id : 'default';
+    db.prepare(`DELETE FROM chat_messages WHERE user_id = ? AND conversation_id = ?`).run(
+      req.user!.id,
+      convId
+    );
+    res.json({ ok: true });
+  });
+
+  router.post('/chat', requireAuth, async (req: AuthedRequest, res) => {
+    const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+    const conversationId =
+      typeof req.body?.conversation_id === 'string' ? req.body.conversation_id : 'default';
+    const wantsStream = req.body?.stream !== false;
+
+    if (!message) {
+      res.status(400).json({ error: true, message: 'Message cannot be empty.' });
+      return;
+    }
+
+    // Derive local loopback MCP URL dynamically from the live Express server port
+    const addr = req.socket.localPort || config.port;
+    const mcpUrl = `http://127.0.0.1:${addr}/mcp`;
+
+    if (!wantsStream) {
+      try {
+        const result = await runGenieTurn({
+          db,
+          user: req.user!,
+          bearerToken: req.bearerToken!,
+          message,
+          conversationId,
+          mcpUrl,
+        });
+        res.json(result);
+      } catch (err) {
+        res.status(500).json({
+          error: true,
+          message: err instanceof Error ? err.message : 'Genie turn failed.',
+        });
+      }
+      return;
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+
+    const writeEvent = (event: string, data: unknown) => {
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    try {
+      await runGenieTurn({
+        db,
+        user: req.user!,
+        bearerToken: req.bearerToken!,
+        message,
+        conversationId,
+        mcpUrl,
+        onEvent: (ev) => {
+          writeEvent(ev.type, ev.data);
+        },
+      });
+    } catch (err) {
+      writeEvent('error', {
+        message: err instanceof Error ? err.message : 'Something went wrong while running Genie.',
+      });
+    } finally {
+      res.end();
+    }
+  });
+
+  return router;
+}

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+data/twiggy.sqlite
+data/twiggy.sqlite-shm
+data/twiggy.sqlite-wal
+.env
+*.log
+.DS_Store
+evals/results.local.json
