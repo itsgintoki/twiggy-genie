@@ -51,6 +51,12 @@ function getBearerFromReq(req: Request): string | null {
   return qToken || null;
 }
 
+function parseOptionalNumber(raw: unknown): number | undefined {
+  if (typeof raw !== 'string' || raw.trim() === '') return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : undefined;
+}
+
 function createRateLimiter(maxPerMinute: number) {
   const hits = new Map<string, number[]>();
   return (req: Request, res: Response, next: NextFunction): void => {
@@ -68,6 +74,12 @@ function createRateLimiter(maxPerMinute: number) {
     }
     recent.push(now);
     hits.set(ip, recent);
+    // Keep in-memory limiter bounded under high unique-IP traffic
+    if (hits.size > 5000) {
+      for (const [k, times] of hits.entries()) {
+        if (times.every((t) => t <= windowStart)) hits.delete(k);
+      }
+    }
     next();
   };
 }
@@ -270,6 +282,7 @@ export function createApiRouter(db: Database.Database): Router {
   // Commerce API (M2)
   router.get('/restaurants', requireAuth, (req: AuthedRequest, res) => {
     const q = req.query;
+    const rawLimit = parseOptionalNumber(q.limit);
     const result = searchRestaurants(db, req.user!, {
       query: typeof q.q === 'string' ? q.q : typeof q.query === 'string' ? q.query : undefined,
       city: typeof q.city === 'string' ? q.city : undefined,
@@ -279,13 +292,13 @@ export function createApiRouter(db: Database.Database): Router {
           ? q.veg_type
           : undefined,
       jain_only: q.jain_only === 'true',
-      max_price: q.max_price ? Number(q.max_price) : undefined,
-      min_rating: q.min_rating ? Number(q.min_rating) : undefined,
-      max_eta_minutes: q.max_eta_minutes ? Number(q.max_eta_minutes) : undefined,
-      min_spice: q.min_spice ? Number(q.min_spice) : undefined,
-      max_spice: q.max_spice ? Number(q.max_spice) : undefined,
+      max_price: parseOptionalNumber(q.max_price),
+      min_rating: parseOptionalNumber(q.min_rating),
+      max_eta_minutes: parseOptionalNumber(q.max_eta_minutes),
+      min_spice: parseOptionalNumber(q.min_spice),
+      max_spice: parseOptionalNumber(q.max_spice),
       only_open: q.only_open !== 'false',
-      limit: q.limit ? Number(q.limit) : 20,
+      limit: rawLimit && rawLimit > 0 ? Math.min(Math.floor(rawLimit), 100) : 20,
     });
     res.json(result);
   });
@@ -294,9 +307,9 @@ export function createApiRouter(db: Database.Database): Router {
     const q = req.query;
     const result = getMenu(db, req.user!, String(req.params.id), {
       only_safe: q.only_safe === 'true',
-      max_price: q.max_price ? Number(q.max_price) : undefined,
-      min_spice: q.min_spice ? Number(q.min_spice) : undefined,
-      max_spice: q.max_spice ? Number(q.max_spice) : undefined,
+      max_price: parseOptionalNumber(q.max_price),
+      min_spice: parseOptionalNumber(q.min_spice),
+      max_spice: parseOptionalNumber(q.max_spice),
     });
     if ('error' in result && result.error) {
       res.status(result.code === 'NOT_FOUND' ? 404 : 400).json(result);
@@ -384,12 +397,12 @@ export function createApiRouter(db: Database.Database): Router {
     res.flushHeaders?.();
 
     const sendOrder = (order: OrderView) => {
-      if (order.user_id !== userId) return;
+      if (order.user_id !== userId || res.writableEnded) return;
       res.write(`event: order_update\ndata: ${JSON.stringify(order)}\n\n`);
     };
 
     const keepAlive = setInterval(() => {
-      res.write(': ping\n\n');
+      if (!res.writableEnded) res.write(': ping\n\n');
     }, 15000);
 
     orderEvents.on('order_update', sendOrder);
@@ -559,7 +572,9 @@ export function createApiRouter(db: Database.Database): Router {
     res.flushHeaders?.();
 
     const writeEvent = (event: string, data: unknown) => {
-      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      if (!res.writableEnded) {
+        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      }
     };
 
     try {
@@ -579,7 +594,7 @@ export function createApiRouter(db: Database.Database): Router {
         message: err instanceof Error ? err.message : 'Something went wrong while running Genie.',
       });
     } finally {
-      res.end();
+      if (!res.writableEnded) res.end();
     }
   });
 

@@ -17,6 +17,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
   const [allergens, setAllergens] = useState<string[]>(user.allergens);
   const [budget, setBudget] = useState(user.budget);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
   const [copied, setCopied] = useState<'mcp' | 'curl' | null>(null);
 
   const token = getStoredToken() || '';
@@ -29,11 +30,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
     setSaving(true);
     try {
       const res = await api.updateProfile({ name, city, address, diet, allergens, budget });
       onUpdated(res.user);
       onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save profile changes.');
     } finally {
       setSaving(false);
     }
@@ -65,30 +69,35 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#181614]/45 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/45 p-4 backdrop-blur-sm">
       <div className="ed-modal max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-[28px] p-6 sm:p-7">
-        <div className="flex items-center justify-between border-b border-[#E6DFD4] pb-4">
+        <div className="flex items-center justify-between border-b border-[#E5E2DC] pb-4">
           <div>
-            <h3 className="text-lg font-semibold tracking-[-0.02em] text-[#181614]">
+            <h3 className="font-editorial text-xl font-medium tracking-[-0.02em] text-[#111111]">
               Safety Profile &amp; MCP Key
             </h3>
-            <p className="mt-0.5 text-xs text-[#8A837A]">
+            <p className="mt-0.5 text-xs text-[#7A7771]">
               Changes take effect immediately inside every /mcp tool call.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full p-2 text-[#5C564F] transition hover:bg-[#EFEAE1] hover:text-[#181614]"
+            className="rounded-full p-2 text-[#52504C] transition hover:bg-[#EFEDE8] hover:text-[#111111]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <form onSubmit={handleSave} className="mt-5 space-y-4">
+          {error && (
+            <div className="rounded-2xl border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs text-[#BE123C]">
+              {error}
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.08em] text-[#5C564F]">
+              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.08em] text-[#52504C]">
                 Name
               </label>
               <input
@@ -98,7 +107,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.08em] text-[#5C564F]">
+              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.08em] text-[#52504C]">
                 City
               </label>
               <select
@@ -114,7 +123,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
           </div>
 
           <div>
-            <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.08em] text-[#5C564F]">
+            <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.08em] text-[#52504C]">
               Delivery Address
             </label>
             <input
@@ -126,7 +135,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.08em] text-[#5C564F]">
+              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.08em] text-[#52504C]">
                 Diet Rule
               </label>
               <select
@@ -141,7 +150,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
               </select>
             </div>
             <div>
-              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.08em] text-[#5C564F]">
+              <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.08em] text-[#52504C]">
                 Default Budget (₹)
               </label>
               <input
@@ -156,7 +165,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
           </div>
 
           <div>
-            <label className="mb-2 block text-[11px] font-medium uppercase tracking-[0.08em] text-[#5C564F]">
+            <label className="mb-2 block text-[11px] font-medium uppercase tracking-[0.08em] text-[#52504C]">
               Allergens (hard-blocked in code)
             </label>
             <div className="flex flex-wrap gap-1.5">
@@ -169,8 +178,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
                     onClick={() => toggleAllergen(a)}
                     className={`rounded-full border px-3 py-1 text-[11px] font-medium capitalize transition ${
                       active
-                        ? 'border-[#C84B31] bg-[#F9EBE7] text-[#A33922]'
-                        : 'border-[#E6DFD4] bg-[#FAF8F4] text-[#5C564F] hover:border-[#D5CCBE] hover:bg-[#EFEAE1]'
+                        ? 'border-[#D97706] bg-[#FFFBEB] text-[#B45309]'
+                        : 'border-[#E5E2DC] bg-[#F8F7F4] text-[#52504C] hover:border-[#D1CCC3] hover:bg-[#EFEDE8]'
                     }`}
                   >
                     {a.replace('_', ' ')}
@@ -180,10 +189,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-[#2C2824] bg-[#181614]">
+          <div className="overflow-hidden rounded-2xl border border-[#262626] bg-[#111111]">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3.5 py-2.5">
               <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-white/80">
-                <Terminal className="h-3.5 w-3.5 text-[#E8856F]" />
+                <Terminal className="h-3.5 w-3.5 text-[#F59E0B]" />
                 Claude / Cursor / MCP Inspector
               </span>
               <div className="flex items-center gap-1.5">
@@ -198,14 +207,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
                 <button
                   type="button"
                   onClick={copyMcp}
-                  className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 font-mono text-[10px] font-semibold text-[#181614] transition hover:bg-[#EFEAE1]"
+                  className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 font-mono text-[10px] font-semibold text-[#111111] transition hover:bg-[#EFEDE8]"
                 >
                   {copied === 'mcp' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                   {copied === 'mcp' ? 'Copied' : 'Copy JSON'}
                 </button>
               </div>
             </div>
-            <pre className="overflow-x-auto p-3.5 font-mono text-[11px] text-[#E6F2EC]">
+            <pre className="overflow-x-auto p-3.5 font-mono text-[11px] text-[#F0FDFA]">
 {`{
   "mcpServers": {
     "twiggy": {

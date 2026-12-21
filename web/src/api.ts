@@ -97,7 +97,7 @@ export const api = {
 
   menu: (restaurantId: string) =>
     apiFetch<{ restaurant: RestaurantView; dishes: DishView[]; safe_count: number; total_count: number }>(
-      `/restaurants/${restaurantId}/menu`
+      `/restaurants/${encodeURIComponent(restaurantId)}/menu`
     ),
 
   cart: () => apiFetch<CartView>('/cart'),
@@ -109,7 +109,7 @@ export const api = {
     }),
 
   updateCartItem: (dish_id: string, quantity: number) =>
-    apiFetch<CartView>(`/cart/items/${dish_id}`, {
+    apiFetch<CartView>(`/cart/items/${encodeURIComponent(dish_id)}`, {
       method: 'PATCH',
       body: JSON.stringify({ quantity }),
     }),

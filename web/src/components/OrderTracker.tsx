@@ -24,7 +24,7 @@ export const OrderTracker: React.FC<{
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-sm font-semibold tracking-[-0.01em] text-[#181614]">
+            <span className="text-sm font-semibold tracking-[-0.01em] text-[#111111]">
               {order.restaurant_name}
             </span>
             <span
@@ -38,20 +38,20 @@ export const OrderTracker: React.FC<{
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  cancelled ? 'bg-[#A62B2B]' : delivered ? 'bg-[#1B6B4A]' : 'bg-[#C84B31]'
+                  cancelled ? 'bg-[#BE123C]' : delivered ? 'bg-[#0F766E]' : 'bg-[#D97706]'
                 }`}
               />
               {order.status.replace(/_/g, ' ')}
             </span>
           </div>
-          <p className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums text-[#8A837A]">
+          <p className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums text-[#7A7771]">
             <span>{order.id}</span>
             <span>·</span>
-            <span className="font-semibold text-[#181614]">₹{order.total}</span>
+            <span className="font-semibold text-[#111111]">₹{order.total}</span>
             <span>·</span>
             <span>{order.items.reduce((s, i) => s + i.quantity, 0)} item(s)</span>
             {!cancelled && !delivered && (
-              <span className="inline-flex items-center gap-1 font-medium text-[#1B6B4A]">
+              <span className="inline-flex items-center gap-1 font-medium text-[#0F766E]">
                 <Clock className="h-3 w-3" /> ~{order.eta_minutes} min
               </span>
             )}
@@ -62,7 +62,7 @@ export const OrderTracker: React.FC<{
           <button
             type="button"
             onClick={() => onCancel(order.id)}
-            className="ed-pill-ghost px-3.5 py-1 text-[11px] text-[#5C564F] hover:border-[#E5B8B8] hover:bg-[#FDEEEE] hover:text-[#A62B2B]"
+            className="ed-pill-ghost px-3.5 py-1 text-[11px] text-[#52504C] hover:border-[#FDA4AF] hover:bg-[#FFF1F2] hover:text-[#BE123C]"
           >
             Cancel
           </button>
@@ -70,7 +70,7 @@ export const OrderTracker: React.FC<{
       </div>
 
       {cancelled ? (
-        <div className="mt-3.5 flex items-center gap-2 rounded-xl border border-[#F5C9C9] bg-[#FDEEEE] px-3.5 py-2.5 text-xs text-[#A62B2B]">
+        <div className="mt-3.5 flex items-center gap-2 rounded-xl border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs text-[#BE123C]">
           <XCircle className="h-4 w-4 shrink-0" />
           <span>{order.cancelled_reason || 'Order was cancelled.'}</span>
         </div>
@@ -87,18 +87,18 @@ export const OrderTracker: React.FC<{
                     className={`flex h-9 w-9 items-center justify-center rounded-full border transition-all ${
                       done
                         ? delivered
-                          ? 'border-[#1B6B4A] bg-[#1B6B4A] text-white'
+                          ? 'border-[#0F766E] bg-[#0F766E] text-white'
                           : current
-                            ? 'border-[#181614] bg-[#181614] text-white shadow-[0_6px_16px_rgba(24,22,20,0.18)]'
-                            : 'border-[#1B6B4A]/30 bg-[#E6F2EC] text-[#1B6B4A]'
-                        : 'border-[#E6DFD4] bg-[#FAF8F4] text-[#B3AAA0]'
+                            ? 'border-[#111111] bg-[#111111] text-white shadow-[0_6px_16px_rgba(17,17,17,0.18)]'
+                            : 'border-[#0F766E]/30 bg-[#F0FDFA] text-[#0F766E]'
+                        : 'border-[#E5E2DC] bg-[#F8F7F4] text-[#ABA69E]'
                     }`}
                   >
                     <Icon className="h-4 w-4" />
                   </div>
                   <span
                     className={`truncate text-[10px] font-medium tracking-wide ${
-                      done ? 'text-[#181614]' : 'text-[#9B948B]'
+                      done ? 'text-[#111111]' : 'text-[#8C8881]'
                     }`}
                   >
                     {step.label}
@@ -109,9 +109,9 @@ export const OrderTracker: React.FC<{
                     className={`mb-5 h-[2px] flex-1 rounded-full ${
                       idx < activeIdx
                         ? delivered
-                          ? 'bg-[#1B6B4A]'
-                          : 'bg-[#181614]/65'
-                        : 'bg-[#E6DFD4]'
+                          ? 'bg-[#0F766E]'
+                          : 'bg-[#111111]/65'
+                        : 'bg-[#E5E2DC]'
                     }`}
                   />
                 )}
