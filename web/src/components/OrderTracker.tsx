@@ -1,15 +1,5 @@
 import React, { useState } from 'react';
-import {
-  Bike,
-  Check,
-  ChefHat,
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  PackageCheck,
-  RotateCcw,
-  XCircle,
-} from 'lucide-react';
+import { Bike, Check, ChefHat, ChevronDown, ChevronUp, Clock, PackageCheck, RotateCcw, XCircle } from 'lucide-react';
 import type { OrderView } from '../types';
 
 const STEPS = [
@@ -20,13 +10,16 @@ const STEPS = [
   { key: 'DELIVERED', label: 'Delivered', icon: PackageCheck },
 ] as const;
 
+const statusTone = (status: string) =>
+  status === 'CANCELLED'
+    ? { badge: 'ed-badge-danger', dot: 'bg-[#BE123C]' }
+    : status === 'DELIVERED'
+      ? { badge: 'ed-badge-emerald', dot: 'bg-[#0F766E]' }
+      : { badge: 'ed-badge-accent', dot: 'bg-[#D97706]' };
+
 function formatTime(iso: string): string {
   try {
-    return new Date(iso).toLocaleTimeString('en-IN', {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
+    return new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   } catch {
     return iso;
   }
@@ -42,6 +35,7 @@ export const OrderTracker: React.FC<{
   const cancelled = order.status === 'CANCELLED';
   const delivered = order.status === 'DELIVERED';
   const activeIdx = STEPS.findIndex((s) => s.key === order.status);
+  const tone = statusTone(order.status);
 
   return (
     <div className={`ed-surface rounded-2xl ${compact ? 'p-3.5' : 'p-5'}`}>
@@ -51,20 +45,8 @@ export const OrderTracker: React.FC<{
             <span className="text-sm font-semibold tracking-[-0.01em] text-[#111111]">
               {order.restaurant_name}
             </span>
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] ${
-                cancelled
-                  ? 'ed-badge-danger'
-                  : delivered
-                    ? 'ed-badge-emerald'
-                    : 'ed-badge-accent'
-              }`}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  cancelled ? 'bg-[#BE123C]' : delivered ? 'bg-[#0F766E]' : 'bg-[#D97706]'
-                }`}
-              />
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] ${tone.badge}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
               {order.status.replace(/_/g, ' ')}
             </span>
           </div>
@@ -99,8 +81,7 @@ export const OrderTracker: React.FC<{
               className="ed-pill-primary inline-flex items-center gap-1.5 px-3.5 py-1 text-[11px]"
               title="Re-runs diet, allergen & open-kitchen checks before adding to bag"
             >
-              <RotateCcw className="h-3 w-3" />
-              Reorder
+              <RotateCcw className="h-3 w-3" /> Reorder
             </button>
           )}
         </div>
@@ -117,40 +98,25 @@ export const OrderTracker: React.FC<{
             const Icon = step.icon;
             const done = idx <= activeIdx;
             const current = idx === activeIdx && !delivered;
+            const circleCls = !done
+              ? 'border-[#E5E2DC] bg-[#F8F7F4] text-[#ABA69E]'
+              : delivered
+                ? 'border-[#0F766E] bg-[#0F766E] text-white'
+                : current
+                  ? 'border-[#111111] bg-[#111111] text-white shadow-[0_6px_16px_rgba(17,17,17,0.18)]'
+                  : 'border-[#0F766E]/30 bg-[#F0FDFA] text-[#0F766E]';
             return (
               <React.Fragment key={step.key}>
                 <div className="flex min-w-0 flex-col items-center gap-1.5">
-                  <div
-                    className={`flex h-9 w-9 items-center justify-center rounded-full border transition-all ${
-                      done
-                        ? delivered
-                          ? 'border-[#0F766E] bg-[#0F766E] text-white'
-                          : current
-                            ? 'border-[#111111] bg-[#111111] text-white shadow-[0_6px_16px_rgba(17,17,17,0.18)]'
-                            : 'border-[#0F766E]/30 bg-[#F0FDFA] text-[#0F766E]'
-                        : 'border-[#E5E2DC] bg-[#F8F7F4] text-[#ABA69E]'
-                    }`}
-                  >
+                  <div className={`flex h-9 w-9 items-center justify-center rounded-full border transition-all ${circleCls}`}>
                     <Icon className="h-4 w-4" />
                   </div>
-                  <span
-                    className={`truncate text-[10px] font-medium tracking-wide ${
-                      done ? 'text-[#111111]' : 'text-[#8C8881]'
-                    }`}
-                  >
+                  <span className={`truncate text-[10px] font-medium tracking-wide ${done ? 'text-[#111111]' : 'text-[#8C8881]'}`}>
                     {step.label}
                   </span>
                 </div>
                 {idx < STEPS.length - 1 && (
-                  <div
-                    className={`mb-5 h-[2px] flex-1 rounded-full ${
-                      idx < activeIdx
-                        ? delivered
-                          ? 'bg-[#0F766E]'
-                          : 'bg-[#111111]/65'
-                        : 'bg-[#E5E2DC]'
-                    }`}
-                  />
+                  <div className={`mb-5 h-[2px] flex-1 rounded-full ${idx < activeIdx ? (delivered ? 'bg-[#0F766E]' : 'bg-[#111111]/65') : 'bg-[#E5E2DC]'}`} />
                 )}
               </React.Fragment>
             );
@@ -165,27 +131,14 @@ export const OrderTracker: React.FC<{
             onClick={() => setShowTimeline((v) => !v)}
             className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[#52504C] transition hover:text-[#111111]"
           >
-            {showTimeline ? (
-              <ChevronUp className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
-            )}
+            {showTimeline ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
             Status Timeline ({order.status_history.length})
           </button>
-
           {showTimeline && (
             <div className="mt-2.5 space-y-2 pl-1">
               {order.status_history.map((entry, idx) => (
                 <div key={`${entry.status}-${idx}`} className="flex items-start gap-2.5 text-xs">
-                  <span
-                    className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-                      entry.status === 'CANCELLED'
-                        ? 'bg-[#BE123C]'
-                        : entry.status === 'DELIVERED'
-                          ? 'bg-[#0F766E]'
-                          : 'bg-[#D97706]'
-                    }`}
-                  />
+                  <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${statusTone(entry.status).dot}`} />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-[10px] font-semibold text-[#111111]">

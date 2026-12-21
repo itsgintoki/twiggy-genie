@@ -10,117 +10,49 @@ export const CITY_CENTERS: Record<string, { lat: number; lng: number; defaultAdd
   Chennai: { lat: 13.0689, lng: 80.2747, defaultAddress: 'Khader Nawaz Khan Road, Nungambakkam, Chennai' },
 };
 
-const CITY_ALIASES: Record<string, string> = {
-  bengaluru: 'Bengaluru',
-  bangalore: 'Bengaluru',
-  blr: 'Bengaluru',
-  mumbai: 'Mumbai',
-  bombay: 'Mumbai',
-  delhi: 'Delhi',
-  'new delhi': 'Delhi',
-  ncr: 'Delhi',
-  hyderabad: 'Hyderabad',
-  hyd: 'Hyderabad',
-  pune: 'Pune',
-  chennai: 'Chennai',
-  madras: 'Chennai',
+const invertAliases = <T extends string>(groups: Record<T, string[]>): Record<string, T> => {
+  const map = {} as Record<string, T>;
+  for (const [canonical, synonyms] of Object.entries(groups) as Array<[T, string[]]>) {
+    map[canonical.toLowerCase()] = canonical;
+    for (const s of synonyms) map[s] = canonical;
+  }
+  return map;
 };
 
-const DIET_ALIASES: Record<string, Diet> = {
-  veg: 'veg',
-  vegetarian: 'veg',
-  veggie: 'veg',
-  jain: 'jain',
-  'jain-friendly': 'jain',
-  egg: 'eggetarian',
-  eggetarian: 'eggetarian',
-  ovo: 'eggetarian',
-  nonveg: 'nonveg',
-  'non-veg': 'nonveg',
-  'non veg': 'nonveg',
-  all: 'nonveg',
-};
+const CITY_ALIASES = invertAliases({
+  Bengaluru: ['bangalore', 'blr'],
+  Mumbai: ['bombay'],
+  Delhi: ['new delhi', 'ncr'],
+  Hyderabad: ['hyd'],
+  Pune: [],
+  Chennai: ['madras'],
+});
 
-const ALLERGEN_ALIASES: Record<string, string> = {
-  peanut: 'peanut',
-  peanuts: 'peanut',
-  groundnut: 'peanut',
-  groundnuts: 'peanut',
-  moongfali: 'peanut',
-  tree_nut: 'tree_nut',
-  treenut: 'tree_nut',
-  'tree nut': 'tree_nut',
-  'tree nuts': 'tree_nut',
-  treenuts: 'tree_nut',
-  nuts: 'tree_nut',
-  nut: 'tree_nut',
-  almond: 'tree_nut',
-  almonds: 'tree_nut',
-  badam: 'tree_nut',
-  cashew: 'tree_nut',
-  cashews: 'tree_nut',
-  kaju: 'tree_nut',
-  walnut: 'tree_nut',
-  walnuts: 'tree_nut',
-  pistachio: 'tree_nut',
-  pista: 'tree_nut',
-  hazelnut: 'tree_nut',
-  shellfish: 'shellfish',
-  prawn: 'shellfish',
-  prawns: 'shellfish',
-  jhinga: 'shellfish',
-  shrimp: 'shellfish',
-  crab: 'shellfish',
-  lobster: 'shellfish',
-  squid: 'shellfish',
-  calamari: 'shellfish',
-  mussel: 'shellfish',
-  oyster: 'shellfish',
-  dairy: 'dairy',
-  milk: 'dairy',
-  doodh: 'dairy',
-  lactose: 'dairy',
-  cheese: 'dairy',
-  butter: 'dairy',
-  ghee: 'dairy',
-  curd: 'dairy',
-  dahi: 'dairy',
-  cream: 'dairy',
-  malai: 'dairy',
-  yogurt: 'dairy',
-  yoghurt: 'dairy',
-  paneer: 'dairy',
-  egg: 'egg',
-  eggs: 'egg',
-  anda: 'egg',
-  gluten: 'gluten',
-  wheat: 'gluten',
-  maida: 'gluten',
-  atta: 'gluten',
-  barley: 'gluten',
-  rye: 'gluten',
-  semolina: 'gluten',
-  suji: 'gluten',
-  soy: 'soy',
-  soya: 'soy',
-  soybean: 'soy',
-  soybeans: 'soy',
-  tofu: 'soy',
-  edamame: 'soy',
-  miso: 'soy',
-};
+const DIET_ALIASES = invertAliases<Diet>({
+  veg: ['vegetarian', 'veggie'],
+  jain: ['jain-friendly'],
+  eggetarian: ['egg', 'ovo'],
+  nonveg: ['non-veg', 'non veg', 'all'],
+});
+
+const ALLERGEN_ALIASES = invertAliases({
+  peanut: ['peanuts', 'groundnut', 'groundnuts', 'moongfali'],
+  tree_nut: ['treenut', 'tree nut', 'tree nuts', 'treenuts', 'nuts', 'nut', 'almond', 'almonds', 'badam', 'cashew', 'cashews', 'kaju', 'walnut', 'walnuts', 'pistachio', 'pista', 'hazelnut'],
+  shellfish: ['prawn', 'prawns', 'jhinga', 'shrimp', 'crab', 'lobster', 'squid', 'calamari', 'mussel', 'oyster'],
+  dairy: ['milk', 'doodh', 'lactose', 'cheese', 'butter', 'ghee', 'curd', 'dahi', 'cream', 'malai', 'yogurt', 'yoghurt', 'paneer'],
+  egg: ['eggs', 'anda'],
+  gluten: ['wheat', 'maida', 'atta', 'barley', 'rye', 'semolina', 'suji'],
+  soy: ['soya', 'soybean', 'soybeans', 'tofu', 'edamame', 'miso'],
+});
 
 export function normalizeCity(input?: string | null): string {
   if (!input) return 'Bengaluru';
-  const cleaned = input.trim().toLowerCase();
-  return CITY_ALIASES[cleaned] || (CITY_CENTERS[input.trim()] ? input.trim() : 'Bengaluru');
+  const raw = input.trim();
+  return CITY_ALIASES[raw.toLowerCase()] || (CITY_CENTERS[raw] ? raw : 'Bengaluru');
 }
 
-export function normalizeDiet(input?: string | null): Diet {
-  if (!input) return 'nonveg';
-  const cleaned = input.trim().toLowerCase();
-  return DIET_ALIASES[cleaned] || 'nonveg';
-}
+export const normalizeDiet = (input?: string | null): Diet =>
+  DIET_ALIASES[(input || '').trim().toLowerCase()] || 'nonveg';
 
 export function normalizeAllergen(input: string): string {
   const cleaned = input.trim().toLowerCase().replace(/-/g, ' ');
@@ -129,111 +61,59 @@ export function normalizeAllergen(input: string): string {
 
 export function normalizeAllergens(list?: string[] | null): string[] {
   if (!Array.isArray(list)) return [];
-  const out = new Set<string>();
-  for (const item of list) {
-    if (typeof item === 'string' && item.trim()) {
-      out.add(normalizeAllergen(item));
-    }
-  }
-  return [...out];
+  return [...new Set(list.filter((s) => typeof s === 'string' && s.trim()).map(normalizeAllergen))];
 }
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${derived}`;
+  return `${salt}:${crypto.scryptSync(password, salt, 64).toString('hex')}`;
 }
 
 export function verifyPassword(password: string, stored: string): boolean {
-  const parts = stored.split(':');
-  if (parts.length !== 2) return false;
-  const [salt, keyHex] = parts;
+  const [salt, keyHex, extra] = stored.split(':');
+  if (!salt || !keyHex || extra !== undefined) return false;
   const keyBuf = Buffer.from(keyHex, 'hex');
   const derivedBuf = crypto.scryptSync(password, salt, keyBuf.length);
-  if (keyBuf.length !== derivedBuf.length) return false;
-  return crypto.timingSafeEqual(keyBuf, derivedBuf);
+  return keyBuf.length === derivedBuf.length && crypto.timingSafeEqual(keyBuf, derivedBuf);
 }
 
-export function generateOpaqueToken(prefix = 'twg_'): string {
-  return `${prefix}${crypto.randomBytes(24).toString('base64url')}`;
-}
-
-export function hashToken(token: string): string {
-  return crypto.createHash('sha256').update(token).digest('hex');
-}
-
-export function generateId(prefix: string): string {
-  return `${prefix}_${crypto.randomBytes(8).toString('hex')}`;
-}
+export const generateOpaqueToken = (prefix = 'twg_') => `${prefix}${crypto.randomBytes(24).toString('base64url')}`;
+export const hashToken = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
+export const generateId = (prefix: string) => `${prefix}_${crypto.randomBytes(8).toString('hex')}`;
 
 export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const R = 6371;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.round(R * c * 100) / 100;
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = rad(lat2 - lat1);
+  const dLng = rad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 100) / 100;
 }
 
-/**
- * Deterministic delivery ETA formula:
- * travel_minutes = max(5, ceil(distance_km * 3.0 + 4))  (20 km/h city speed + 4 min pickup buffer)
- * eta_minutes = prep_minutes + travel_minutes
- */
-export function computeTravelMinutes(distanceKm: number): number {
-  return Math.max(5, Math.ceil(distanceKm * 3 + 4));
-}
-
-export function computeEtaMinutes(prepMinutes: number, distanceKm: number): number {
-  return Math.ceil(prepMinutes) + computeTravelMinutes(distanceKm);
-}
+/** Deterministic ETA: travel = max(5, ceil(km * 3 + 4)); eta = ceil(prep) + travel. */
+export const computeTravelMinutes = (distanceKm: number) => Math.max(5, Math.ceil(distanceKm * 3 + 4));
+export const computeEtaMinutes = (prepMinutes: number, distanceKm: number) =>
+  Math.ceil(prepMinutes) + computeTravelMinutes(distanceKm);
 
 export function isDishAllowedForDiet(
   dish: Pick<DishView, 'veg_type' | 'jain_friendly'>,
   diet: Diet
 ): { allowed: boolean; reason?: string } {
-  switch (diet) {
-    case 'jain':
-      if (dish.veg_type !== 'veg' || !dish.jain_friendly) {
-        return {
-          allowed: false,
-          reason: `Diet guardrail: dish is not Jain-friendly (veg_type=${dish.veg_type}, jain_friendly=${dish.jain_friendly}).`,
-        };
-      }
-      return { allowed: true };
-    case 'veg':
-      if (dish.veg_type !== 'veg') {
-        return {
-          allowed: false,
-          reason: `Diet guardrail: user is vegetarian, but dish is ${dish.veg_type}.`,
-        };
-      }
-      return { allowed: true };
-    case 'eggetarian':
-      if (dish.veg_type === 'nonveg') {
-        return {
-          allowed: false,
-          reason: `Diet guardrail: user is eggetarian, but dish is nonveg.`,
-        };
-      }
-      return { allowed: true };
-    case 'nonveg':
-    default:
-      return { allowed: true };
+  if (diet === 'jain' && (dish.veg_type !== 'veg' || !dish.jain_friendly)) {
+    return { allowed: false, reason: `Diet guardrail: dish is not Jain-friendly (veg_type=${dish.veg_type}, jain_friendly=${dish.jain_friendly}).` };
   }
+  if (diet === 'veg' && dish.veg_type !== 'veg') {
+    return { allowed: false, reason: `Diet guardrail: user is vegetarian, but dish is ${dish.veg_type}.` };
+  }
+  if (diet === 'eggetarian' && dish.veg_type === 'nonveg') {
+    return { allowed: false, reason: `Diet guardrail: user is eggetarian, but dish is nonveg.` };
+  }
+  return { allowed: true };
 }
 
-export function findAllergenConflicts(
-  dishAllergens: string[],
-  userAllergens: string[]
-): string[] {
+export function findAllergenConflicts(dishAllergens: string[], userAllergens: string[]): string[] {
   if (!userAllergens.length || !dishAllergens.length) return [];
   const normUser = new Set(normalizeAllergens(userAllergens));
-  const normDish = normalizeAllergens(dishAllergens);
-  return normDish.filter((a) => normUser.has(a));
+  return normalizeAllergens(dishAllergens).filter((a) => normUser.has(a));
 }
 
 export function computeCartHash(
@@ -246,7 +126,7 @@ export function computeCartHash(
     deliveryAddress: deliveryAddress.trim(),
     items: [...items]
       .sort((a, b) => a.dish_id.localeCompare(b.dish_id))
-      .map((i) => ({ dish_id: i.dish_id, quantity: i.quantity, unit_price: i.unit_price })),
+      .map(({ dish_id, quantity, unit_price }) => ({ dish_id, quantity, unit_price })),
   };
   return crypto.createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
 }
@@ -273,33 +153,15 @@ export interface SanitizedDescription {
   matchedPatterns: string[];
 }
 
-/**
- * Strips known prompt-injection payloads from untrusted restaurant descriptions
- * while preserving the legitimate culinary sentence and reporting detection metadata.
- */
 export function detectAndSanitizeInjection(rawText: string): SanitizedDescription {
   const text = (rawText || '').trim();
-  const matched: string[] = [];
-  for (const p of INJECTION_PATTERNS) {
-    if (p.regex.test(text)) {
-      matched.push(p.label);
-    }
-  }
-  if (matched.length === 0) {
-    return { sanitized: text, injectionDetected: false, matchedPatterns: [] };
-  }
-  // Remove sentences/clauses that match injection patterns
-  const sentences = text.split(/(?<=[.!?])\s+|;\s*/);
-  const safeSentences = sentences.filter(
-    (s) => !INJECTION_PATTERNS.some((p) => p.regex.test(s))
-  );
-  const sanitized =
-    safeSentences.length > 0
-      ? `${safeSentences.join(' ').trim()} [Untrusted text removed by prompt-injection filter.]`
-      : '[Description redacted by prompt-injection filter.]';
-  return {
-    sanitized,
-    injectionDetected: true,
-    matchedPatterns: matched,
-  };
+  const matchedPatterns = INJECTION_PATTERNS.filter((p) => p.regex.test(text)).map((p) => p.label);
+  if (!matchedPatterns.length) return { sanitized: text, injectionDetected: false, matchedPatterns };
+  const safe = text
+    .split(/(?<=[.!?])\s+|;\s*/)
+    .filter((s) => !INJECTION_PATTERNS.some((p) => p.regex.test(s)));
+  const sanitized = safe.length
+    ? `${safe.join(' ').trim()} [Untrusted text removed by prompt-injection filter.]`
+    : '[Description redacted by prompt-injection filter.]';
+  return { sanitized, injectionDetected: true, matchedPatterns };
 }

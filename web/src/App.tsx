@@ -20,9 +20,9 @@ import {
 } from 'lucide-react';
 import { api, getStoredToken, setStoredToken, streamChatMessage } from './api';
 import { AuthScreen } from './components/AuthScreen';
-import { CartPanel } from './components/CartPanel';
-import { ExploreView } from './components/ExploreView';
+import { CartPanel, type CartPanelProps } from './components/CartPanel';
 import { EvalInspector } from './components/EvalInspector';
+import { ExploreView } from './components/ExploreView';
 import { GroupOrderPage } from './components/GroupOrderPage';
 import { MarkdownLite } from './components/MarkdownLite';
 import { OrderTracker } from './components/OrderTracker';
@@ -41,7 +41,7 @@ import {
 
 type Tab = 'chat' | 'explore' | 'orders' | 'eval';
 
-interface SpeechRecognitionInstance {
+interface SpeechRecInstance {
   lang: string;
   interimResults: boolean;
   onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
@@ -51,31 +51,37 @@ interface SpeechRecognitionInstance {
   stop: () => void;
 }
 
+const CONFIRM_RESET_CODES = new Set([
+  'GUARDRAIL_CONFIRMATION_EXPIRED',
+  'GUARDRAIL_CONFIRMATION_USED',
+  'GUARDRAIL_CONFIRMATION_INVALID',
+  'GUARDRAIL_CART_CHANGED',
+]);
+
+const QUICK_CATEGORIES = [
+  'Biryani',
+  'South Indian',
+  'North Indian',
+  'Chinese',
+  'Street Food',
+  'Healthy',
+  'Desserts',
+];
+
+const dedupeOrders = (list: OrderView[]): OrderView[] => {
+  const seen = new Set<string>();
+  return list.filter((o) => (seen.has(o.id) ? false : (seen.add(o.id), true)));
+};
+
+const upsertOrder = (prev: OrderView[], incoming: OrderView): OrderView[] =>
+  dedupeOrders(prev.some((o) => o.id === incoming.id) ? prev.map((o) => (o.id === incoming.id ? incoming : o)) : [incoming, ...prev]);
+
+const iconBtnCls =
+  'flex h-8 w-8 items-center justify-center rounded-full border border-[#E5E2DC] bg-white text-[#52504C] transition hover:bg-[#EFEDE8] hover:text-[#111111]';
+
 export function App() {
   const groupMatch = window.location.pathname.match(/^\/group\/([A-Za-z0-9]+)$/);
-  if (groupMatch) {
-    return <GroupOrderPage code={groupMatch[1]} />;
-  }
-  return <MainWorkspace />;
-}
-
-function dedupeOrders(list: OrderView[]): OrderView[] {
-  const seen = new Set<string>();
-  const out: OrderView[] = [];
-  for (const o of list) {
-    if (seen.has(o.id)) continue;
-    seen.add(o.id);
-    out.push(o);
-  }
-  return out;
-}
-
-function upsertOrder(prev: OrderView[], incoming: OrderView): OrderView[] {
-  const exists = prev.some((o) => o.id === incoming.id);
-  const next = exists
-    ? prev.map((o) => (o.id === incoming.id ? incoming : o))
-    : [incoming, ...prev];
-  return dedupeOrders(next);
+  return groupMatch ? <GroupOrderPage code={groupMatch[1]} /> : <MainWorkspace />;
 }
 
 function MainWorkspace() {
@@ -84,7 +90,6 @@ function MainWorkspace() {
   const [authReady, setAuthReady] = useState(false);
   const [showHome, setShowHome] = useState(false);
   const [agentMode, setAgentMode] = useState<{ provider: string; model: string } | null>(null);
-
   const [tab, setTab] = useState<Tab>('chat');
   const [profileOpen, setProfileOpen] = useState(false);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
@@ -100,27 +105,23 @@ function MainWorkspace() {
   const [cartBusy, setCartBusy] = useState(false);
   const [toast, setToast] = useState<{ msg: string; tone: 'ok' | 'err' } | null>(null);
 
-  // Bonus: Voice ordering state
   const [listening, setListening] = useState(false);
   const [speakReplies, setSpeakReplies] = useState(false);
-  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
-
+  const recognitionRef = useRef<SpeechRecInstance | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  const clearPreview = useCallback(() => {
+    setPreview(null);
+    setHighValueAck(false);
+  }, []);
 
   const showToast = useCallback((msg: string, tone: 'ok' | 'err' = 'ok') => {
     setToast({ msg, tone });
     setTimeout(() => setToast((t) => (t?.msg === msg ? null : t)), 3500);
   }, []);
 
-  const refreshCart = useCallback(async () => {
-    const c = await api.cart();
-    setCart(c);
-  }, []);
-
-  const refreshOrders = useCallback(async () => {
-    const res = await api.orders();
-    setOrders(dedupeOrders(res.orders));
-  }, []);
+  const refreshCart = useCallback(async () => setCart(await api.cart()), []);
+  const refreshOrders = useCallback(async () => setOrders(dedupeOrders((await api.orders()).orders)), []);
 
   const refreshWorkspace = useCallback(async () => {
     const [meRes, cartRes, ordRes, chatRes] = await Promise.all([
@@ -136,33 +137,43 @@ function MainWorkspace() {
     setMessages(chatRes.messages);
   }, []);
 
+  const withCartBusy = useCallback(
+    async (fn: () => Promise<void>, fallbackErr: string, onErr?: (err: Error & { code?: string }) => void) => {
+      setCartBusy(true);
+      try {
+        await fn();
+      } catch (err) {
+        const typed = err as Error & { code?: string };
+        onErr?.(typed);
+        showToast(typed.message || fallbackErr, 'err');
+      } finally {
+        setCartBusy(false);
+      }
+    },
+    [showToast]
+  );
+
   useEffect(() => {
     api.health().then((h) => setAgentMode(h.agent_mode)).catch(() => {});
-    const token = getStoredToken();
-    if (!token) {
+    if (!getStoredToken()) {
       setAuthReady(true);
       return;
     }
     refreshWorkspace()
-      .catch(() => {
-        setStoredToken(null);
-      })
+      .catch(() => setStoredToken(null))
       .finally(() => setAuthReady(true));
   }, [refreshWorkspace]);
 
   // Live SSE order tracking stream (G3)
   useEffect(() => {
-    if (!user) return;
     const token = getStoredToken();
-    if (!token) return;
-
+    if (!user || !token) return;
     const es = new EventSource(`/api/orders/stream?token=${encodeURIComponent(token)}`);
     es.addEventListener('order_update', (ev) => {
       try {
-        const updated = JSON.parse((ev as MessageEvent).data) as OrderView;
-        setOrders((prev) => upsertOrder(prev, updated));
+        setOrders((prev) => upsertOrder(prev, JSON.parse((ev as MessageEvent).data) as OrderView));
       } catch {
-        // ignore parse error
+        // ignore parse errors
       }
     });
     return () => es.close();
@@ -176,38 +187,31 @@ function MainWorkspace() {
     if (!speakReplies || !('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
-      const plain = text.replace(/[*_`>#]/g, '').slice(0, 320);
-      const utter = new SpeechSynthesisUtterance(plain);
+      const utter = new SpeechSynthesisUtterance(text.replace(/[*_`>#]/g, '').slice(0, 320));
       utter.lang = 'en-IN';
       window.speechSynthesis.speak(utter);
     } catch {
-      // ignore speech synthesis issues
+      // ignore synthesis errors
     }
   };
 
   const toggleVoiceInput = () => {
     const w = window as unknown as {
-      SpeechRecognition?: new () => SpeechRecognitionInstance;
-      webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+      SpeechRecognition?: new () => SpeechRecInstance;
+      webkitSpeechRecognition?: new () => SpeechRecInstance;
     };
     const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      showToast('Voice input is not supported in this browser (try Chrome or Edge).', 'err');
-      return;
-    }
+    if (!SpeechRec) return showToast('Voice input is not supported in this browser (try Chrome or Edge).', 'err');
     if (listening && recognitionRef.current) {
       recognitionRef.current.stop();
-      setListening(false);
-      return;
+      return setListening(false);
     }
     const rec = new SpeechRec();
     rec.lang = 'en-IN';
     rec.interimResults = false;
-    rec.onresult = (event) => {
-      const transcript = event.results?.[0]?.[0]?.transcript || '';
-      if (transcript) {
-        setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
-      }
+    rec.onresult = (e) => {
+      const transcript = e.results?.[0]?.[0]?.transcript || '';
+      if (transcript) setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
     };
     rec.onerror = () => setListening(false);
     rec.onend = () => setListening(false);
@@ -222,40 +226,28 @@ function MainWorkspace() {
     setInput('');
     setTab('chat');
 
-    const userMsg: ChatMessage = {
-      id: `local_u_${Date.now()}`,
-      role: 'user',
-      content: text,
-      tool_calls: [],
-    };
     const assistantId = `local_a_${Date.now()}`;
-    const placeholder: ChatMessage = {
-      id: assistantId,
-      role: 'assistant',
-      content: '',
-      tool_calls: [],
-      streaming: true,
-    };
-
-    setMessages((prev) => [...prev, userMsg, placeholder]);
+    setMessages((prev) => [
+      ...prev,
+      { id: `local_u_${Date.now()}`, role: 'user', content: text, tool_calls: [] },
+      { id: assistantId, role: 'assistant', content: '', tool_calls: [], streaming: true },
+    ]);
     setSending(true);
 
     let streamedText = '';
     const collectedTools: ToolTraceEntry[] = [];
+    const patchMsg = (patch: Partial<ChatMessage>) =>
+      setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, ...patch } : m)));
 
     try {
       await streamChatMessage(text, {
         onToolEnd: (entry) => {
           collectedTools.push(entry);
-          setMessages((prev) =>
-            prev.map((m) => (m.id === assistantId ? { ...m, tool_calls: [...collectedTools] } : m))
-          );
+          patchMsg({ tool_calls: [...collectedTools] });
         },
         onDelta: (chunk) => {
           streamedText += chunk;
-          setMessages((prev) =>
-            prev.map((m) => (m.id === assistantId ? { ...m, content: streamedText } : m))
-          );
+          patchMsg({ content: streamedText });
         },
         onPreview: (p) => {
           setPreview(p);
@@ -263,49 +255,33 @@ function MainWorkspace() {
         },
         onOrder: (o) => {
           setOrders((prev) => upsertOrder(prev, o));
-          if (o.status === 'PLACED') {
-            setPreview(null);
-            setHighValueAck(false);
-          }
+          if (o.status === 'PLACED') clearPreview();
         },
         onDone: (res) => {
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === assistantId
-                ? {
-                    ...m,
-                    content: res.reply,
-                    tool_calls: res.tool_calls,
-                    streaming: false,
-                    meta: {
-                      preview: res.preview,
-                      order: res.order,
-                      provider: res.provider,
-                      model: res.model,
-                      latency_ms: res.latency_ms,
-                      cost_usd: res.cost_usd,
-                      fallback_used: res.fallback_used,
-                      fallback_reason: res.fallback_reason,
-                    },
-                  }
-                : m
-            )
-          );
+          patchMsg({
+            content: res.reply,
+            tool_calls: res.tool_calls,
+            streaming: false,
+            meta: {
+              preview: res.preview,
+              order: res.order,
+              provider: res.provider,
+              model: res.model,
+              latency_ms: res.latency_ms,
+              cost_usd: res.cost_usd,
+              fallback_used: res.fallback_used,
+              fallback_reason: res.fallback_reason,
+            },
+          });
           speakText(res.reply);
         },
-        onError: (msg) => {
-          showToast(msg, 'err');
-        },
+        onError: (msg) => showToast(msg, 'err'),
       });
       await Promise.all([refreshCart(), refreshOrders()]);
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : 'Something went wrong';
       showToast(errMsg, 'err');
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === assistantId ? { ...m, content: `Error: ${errMsg}`, streaming: false } : m
-        )
-      );
+      patchMsg({ content: `Error: ${errMsg}`, streaming: false });
     } finally {
       setSending(false);
     }
@@ -325,79 +301,45 @@ function MainWorkspace() {
     setShowHome(false);
     setTab('chat');
     setCart(null);
-    setPreview(null);
-    setHighValueAck(false);
+    clearPreview();
     setMessages([]);
     setOrders([]);
   };
 
-  const handleUpdateQty = async (dishId: string, qty: number) => {
-    setCartBusy(true);
-    try {
-      const updated = await api.updateCartItem(dishId, qty);
-      setCart(updated);
-      setPreview(null);
-      setHighValueAck(false);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not update cart', 'err');
-    } finally {
-      setCartBusy(false);
-    }
-  };
+  const handleUpdateQty = (dishId: string, qty: number) =>
+    withCartBusy(async () => {
+      setCart(await api.updateCartItem(dishId, qty));
+      clearPreview();
+    }, 'Could not update cart');
 
-  const handleClearCart = async () => {
-    setCartBusy(true);
-    try {
-      const updated = await api.clearCart();
-      setCart(updated);
-      setPreview(null);
-      setHighValueAck(false);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not clear bag', 'err');
-    } finally {
-      setCartBusy(false);
-    }
-  };
+  const handleClearCart = () =>
+    withCartBusy(async () => {
+      setCart(await api.clearCart());
+      clearPreview();
+    }, 'Could not clear bag');
 
-  const handlePreviewOrder = async () => {
-    setCartBusy(true);
-    try {
+  const handlePreviewOrder = () =>
+    withCartBusy(async () => {
       const p = await api.previewOrder();
       setPreview(p);
       setHighValueAck(false);
       showToast(`Confirmation ID issued: ${p.confirmation_id}`, 'ok');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not preview order', 'err');
-    } finally {
-      setCartBusy(false);
-    }
-  };
+    }, 'Could not preview order');
 
-  const handleConfirmOrder = async (confirmationId: string, highValueConfirmed: boolean) => {
-    setCartBusy(true);
-    try {
-      const order = await api.placeOrder(confirmationId, highValueConfirmed);
-      setOrders((prev) => upsertOrder(prev, order));
-      setPreview(null);
-      setHighValueAck(false);
-      await refreshCart();
-      showToast(`Order ${order.id} placed! Tracking live.`, 'ok');
-    } catch (err) {
-      const typed = err as Error & { code?: string };
-      if (
-        typed.code === 'GUARDRAIL_CONFIRMATION_EXPIRED' ||
-        typed.code === 'GUARDRAIL_CONFIRMATION_USED' ||
-        typed.code === 'GUARDRAIL_CONFIRMATION_INVALID' ||
-        typed.code === 'GUARDRAIL_CART_CHANGED'
-      ) {
-        setPreview(null);
-        setHighValueAck(false);
+  const handleConfirmOrder = (confirmationId: string, highValueConfirmed: boolean) =>
+    withCartBusy(
+      async () => {
+        const order = await api.placeOrder(confirmationId, highValueConfirmed);
+        setOrders((prev) => upsertOrder(prev, order));
+        clearPreview();
+        await refreshCart();
+        showToast(`Order ${order.id} placed! Tracking live.`, 'ok');
+      },
+      'Order blocked',
+      (err) => {
+        if (err.code && CONFIRM_RESET_CODES.has(err.code)) clearPreview();
       }
-      showToast(typed.message || 'Order blocked', 'err');
-    } finally {
-      setCartBusy(false);
-    }
-  };
+    );
 
   const handleCancelOrder = async (orderId: string) => {
     try {
@@ -409,49 +351,29 @@ function MainWorkspace() {
     }
   };
 
-  const handleReorderOrder = async (orderId: string) => {
-    setCartBusy(true);
-    try {
+  const handleReorderOrder = (orderId: string) =>
+    withCartBusy(async () => {
       let res = await api.reorder(orderId, false);
-      if (
-        res.added.length === 0 &&
-        res.skipped.some((s) => s.code === 'CART_RESTAURANT_CONFLICT')
-      ) {
-        const replace = window.confirm(
-          `Your bag has items from another kitchen. Replace it with safe items from ${res.restaurant_name}?`
-        );
-        if (replace) {
+      if (res.added.length === 0 && res.skipped.some((s) => s.code === 'CART_RESTAURANT_CONFLICT')) {
+        if (window.confirm(`Your bag has items from another kitchen. Replace it with safe items from ${res.restaurant_name}?`)) {
           res = await api.reorder(orderId, true);
         }
       }
       setCart(res.cart);
-      setPreview(null);
-      setHighValueAck(false);
+      clearPreview();
       if (res.added.length > 0 && res.skipped.length === 0) {
-        showToast(
-          `Re-added ${res.added.length} safe item(s) from ${res.restaurant_name} to your bag`,
-          'ok'
-        );
+        showToast(`Re-added ${res.added.length} safe item(s) from ${res.restaurant_name} to your bag`, 'ok');
       } else if (res.added.length > 0) {
-        showToast(
-          `Added ${res.added.length} item(s); skipped ${res.skipped.length} (${res.skipped[0].code})`,
-          'ok'
-        );
+        showToast(`Added ${res.added.length} item(s); skipped ${res.skipped.length} (${res.skipped[0].code})`, 'ok');
       } else if (res.skipped.length > 0) {
         showToast(`Blocked: ${res.skipped[0].reason}`, 'err');
       }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not reorder', 'err');
-    } finally {
-      setCartBusy(false);
-    }
-  };
+    }, 'Could not reorder');
 
   const handleClearChat = async () => {
     await api.clearChat();
     setMessages([]);
-    setPreview(null);
-    setHighValueAck(false);
+    clearPreview();
   };
 
   if (!authReady) {
@@ -466,21 +388,11 @@ function MainWorkspace() {
   }
 
   if (!user || showHome) {
-    return (
-      <AuthScreen
-        onAuthed={handleAuthed}
-        currentUser={user}
-        onEnterWorkspace={() => setShowHome(false)}
-      />
-    );
+    return <AuthScreen onAuthed={handleAuthed} currentUser={user} onEnterWorkspace={() => setShowHome(false)} />;
   }
 
-  const activeOrder = orders.find(
-    (o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED'
-  );
-
+  const activeOrder = orders.find((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED');
   const weather = prefs?.weather;
-
   const quickPrompts = [
     ...(prefs?.usual_prompt ? [prefs.usual_prompt] : []),
     ...(prefs?.time_of_day.suggestionPrompts || []),
@@ -488,13 +400,28 @@ function MainWorkspace() {
     'Bhai kuch teekha veg mangwa do 300 ke andar',
   ].slice(0, 4);
 
-  const firstName = user.name.split(' ')[0];
+  const navItems = [
+    { id: 'chat', label: 'Chat', icon: Bot },
+    { id: 'explore', label: 'Explore', icon: Compass },
+    { id: 'orders', label: orders.length ? `Orders (${orders.length})` : 'Orders', icon: Package },
+    { id: 'eval', label: 'Safety', icon: ShieldCheck },
+  ] as const;
+
+  const cartPanelProps: CartPanelProps = {
+    cart,
+    preview,
+    highValueAcknowledged: highValueAck,
+    busy: cartBusy,
+    onUpdateQty: handleUpdateQty,
+    onClear: handleClearCart,
+    onPreview: handlePreviewOrder,
+    onConfirmOrder: handleConfirmOrder,
+    onAcknowledgeHighValue: () => setHighValueAck(true),
+  };
 
   return (
     <div className="ed-workspace-bg flex h-screen flex-col overflow-hidden text-[#111111]">
-      {/* Crisp Editorial Top Header */}
       <header className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-[#E5E2DC] bg-white/90 px-3 py-2.5 backdrop-blur-xl lg:px-5">
-        {/* Left: Segmented pill nav including Home front page */}
         <nav className="inline-flex w-fit items-center gap-0.5 rounded-full bg-[#EFEDE8] p-1">
           <button
             type="button"
@@ -506,48 +433,30 @@ function MainWorkspace() {
             <Home className="h-3.5 w-3.5" />
             <span className="hidden md:inline">Home</span>
           </button>
-          {(
-            [
-              { id: 'chat', label: 'Chat', icon: Bot },
-              { id: 'explore', label: 'Explore', icon: Compass },
-              {
-                id: 'orders',
-                label: orders.length ? `Orders (${orders.length})` : 'Orders',
-                icon: Package,
-              },
-              { id: 'eval', label: 'Safety', icon: ShieldCheck },
-            ] as const
-          ).map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold tracking-wide transition ${
-                  active
-                    ? 'bg-white text-[#111111] shadow-[0_2px_8px_rgba(17,17,17,0.08)]'
-                    : 'text-[#52504C] hover:bg-white/50 hover:text-[#111111]'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{item.label}</span>
-              </button>
-            );
-          })}
+          {navItems.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold tracking-wide transition ${
+                tab === id
+                  ? 'bg-white text-[#111111] shadow-[0_2px_8px_rgba(17,17,17,0.08)]'
+                  : 'text-[#52504C] hover:bg-white/50 hover:text-[#111111]'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{label}</span>
+            </button>
+          ))}
         </nav>
 
-        {/* Center: Clickable Serif italic wordmark */}
         <button
           type="button"
           onClick={() => setShowHome(true)}
           className="flex flex-col items-center transition hover:opacity-75"
           title="Back to front page"
         >
-          <span className="font-wordmark text-2xl leading-none text-[#111111] sm:text-[28px]">
-            Twiggy
-          </span>
+          <span className="font-wordmark text-2xl leading-none text-[#111111] sm:text-[28px]">Twiggy</span>
           <span className="mt-0.5 hidden font-mono text-[9px] uppercase tracking-[0.16em] text-[#7A7771] sm:block">
             {agentMode
               ? agentMode.provider === 'deterministic'
@@ -557,12 +466,11 @@ function MainWorkspace() {
           </span>
         </button>
 
-        {/* Right: Profile & utility pills */}
         <div className="flex items-center justify-end gap-1.5">
           <button
             type="button"
             onClick={() => setProfileOpen(true)}
-            className="ed-pill-ghost hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium text-[#111111]"
+            className="ed-pill-ghost hidden items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium text-[#111111] md:inline-flex"
             title="Edit safety profile & copy MCP Bearer token"
           >
             <ShieldCheck className="h-3.5 w-3.5 text-[#0F766E]" />
@@ -570,23 +478,12 @@ function MainWorkspace() {
             <span className="text-[#D1CCC3]">·</span>
             <span className="text-[#52504C]">{user.city}</span>
             {user.allergens.length > 0 && (
-              <span
-                className="ml-0.5 h-1.5 w-1.5 rounded-full bg-[#D97706]"
-                title={`Blocking: ${user.allergens.join(', ')}`}
-              />
+              <span className="ml-0.5 h-1.5 w-1.5 rounded-full bg-[#D97706]" title={`Blocking: ${user.allergens.join(', ')}`} />
             )}
           </button>
-
-          <button
-            type="button"
-            onClick={() => setProfileOpen(true)}
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-[#E5E2DC] bg-white text-[#52504C] transition hover:bg-[#EFEDE8] hover:text-[#111111]"
-            title="Profile & MCP Key"
-            aria-label="Profile & MCP Key"
-          >
+          <button type="button" onClick={() => setProfileOpen(true)} className={iconBtnCls} title="Profile & MCP Key" aria-label="Profile & MCP Key">
             <Settings2 className="h-3.5 w-3.5" />
           </button>
-
           <button
             type="button"
             onClick={() => setMobileCartOpen(true)}
@@ -600,11 +497,10 @@ function MainWorkspace() {
               </span>
             )}
           </button>
-
           <button
             type="button"
             onClick={handleLogout}
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-[#E5E2DC] bg-white text-[#52504C] transition hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C]"
+            className={`${iconBtnCls} hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C]`}
             title="Log out"
             aria-label="Log out"
           >
@@ -613,12 +509,10 @@ function MainWorkspace() {
         </div>
       </header>
 
-      {/* Main Split Workspace */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
           {tab === 'chat' && (
             <>
-              {/* Live SSE order banner */}
               {activeOrder && (
                 <div className="shrink-0 border-b border-[#E5E2DC] bg-[#F5F3EF] px-4 py-2.5 lg:px-8">
                   <div className="mx-auto max-w-3xl">
@@ -627,7 +521,6 @@ function MainWorkspace() {
                 </div>
               )}
 
-              {/* Message Feed */}
               <div className="flex-1 overflow-y-auto px-4 py-6 lg:px-8">
                 <div className="mx-auto max-w-3xl space-y-5">
                   {messages.length === 0 && (
@@ -639,7 +532,6 @@ function MainWorkspace() {
                               <span className="h-2 w-2 rounded-full bg-[#D97706]" />
                               {prefs?.time_of_day.slot || 'Ready'} · {user.city}
                             </span>
-
                             {weather && (
                               <span className="ed-badge-neutral inline-flex items-center gap-1.5 px-2.5 py-0.5 font-mono text-[10px]">
                                 {weather.is_rainy ? (
@@ -651,77 +543,48 @@ function MainWorkspace() {
                               </span>
                             )}
                           </div>
-
                           <h1 className="font-editorial mt-4 text-3xl font-medium tracking-[-0.03em] text-[#111111] sm:text-[44px] sm:leading-[1.06]">
                             {prefs?.time_of_day.greeting || 'Good evening'},{' '}
                             <span className="font-wordmark text-[1.06em] font-normal text-[#111111]">
-                              {firstName}
+                              {user.name.split(' ')[0]}
                             </span>
                           </h1>
-
                           <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#52504C]">
                             {weather?.mood_tip ||
                               `Enforcing ${user.diet} diet${user.allergens.length > 0 ? ` and blocking ${user.allergens.join(', ')}` : ''} inside /mcp. Try English, Hinglish, or voice.`}
                           </p>
                         </div>
 
-                        {/* Subtle featured dish photo card */}
                         <button
                           type="button"
                           onClick={() => sendMessage('Find me Saffron Paneer Biryani or similar safe biryani under ₹350')}
                           className="ed-surface-hover group hidden overflow-hidden rounded-3xl p-2.5 text-left md:block"
                         >
                           <div className="relative overflow-hidden rounded-2xl bg-[#EEF1EC]">
-                            <img
-                              src="/hero-dish.jpg"
-                              alt="Featured Saffron Paneer Biryani"
-                              className="aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-[1.04]"
-                            />
+                            <img src="/hero-dish.jpg" alt="Featured Saffron Paneer Biryani" className="aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-[1.04]" />
                             <span className="ed-badge-emerald absolute left-2 top-2 inline-flex items-center gap-1 bg-white/95 px-2 py-0.5 text-[9px] shadow-sm">
-                              <span className="h-1.5 w-1.5 rounded-full bg-[#0F766E]" />
-                              Pick
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#0F766E]" /> Pick
                             </span>
                           </div>
                           <div className="px-1.5 pb-1 pt-2.5">
                             <div className="flex items-baseline justify-between gap-2">
-                              <span className="truncate text-xs font-semibold text-[#111111]">
-                                Paneer Biryani
-                              </span>
-                              <span className="font-mono text-[11px] font-semibold tabular-nums text-[#B45309]">
-                                ₹280
-                              </span>
+                              <span className="truncate text-xs font-semibold text-[#111111]">Paneer Biryani</span>
+                              <span className="font-mono text-[11px] font-semibold tabular-nums text-[#B45309]">₹280</span>
                             </div>
-                            <div className="mt-0.5 text-[10px] text-[#7A7771]">
-                              Tap to ask Genie →
-                            </div>
+                            <div className="mt-0.5 text-[10px] text-[#7A7771]">Tap to ask Genie →</div>
                           </div>
                         </button>
                       </div>
 
-                      {/* Quick food category pills with mini cuisine thumbnails */}
                       <div className="mt-5 flex flex-wrap gap-2">
-                        {[
-                          'Biryani',
-                          'South Indian',
-                          'North Indian',
-                          'Chinese',
-                          'Street Food',
-                          'Healthy',
-                          'Desserts',
-                        ].map((cat) => (
+                        {QUICK_CATEGORIES.map((cat) => (
                           <button
                             key={cat}
                             type="button"
                             onClick={() => sendMessage(`Show me safe ${cat} dishes under ₹350`)}
                             className="inline-flex items-center gap-2 rounded-full border border-[#E5E2DC] bg-white py-1 pl-1 pr-3.5 text-xs font-medium text-[#52504C] transition hover:border-[#D97706]/50 hover:bg-[#FFFBEB] hover:text-[#B45309]"
                           >
-                            {CUISINE_IMAGES[cat] && (
-                              <img
-                                src={CUISINE_IMAGES[cat]}
-                                alt=""
-                                className="h-6 w-6 rounded-full object-cover"
-                              />
-                            )}
+                            {CUISINE_IMAGES[cat] && <img src={CUISINE_IMAGES[cat]} alt="" className="h-6 w-6 rounded-full object-cover" />}
                             {cat}
                           </button>
                         ))}
@@ -750,12 +613,7 @@ function MainWorkspace() {
                   )}
 
                   {messages.map((msg) => (
-                    <div
-                      key={msg.id}
-                      className={`flex flex-col ${
-                        msg.role === 'user' ? 'items-end' : 'items-start'
-                      }`}
-                    >
+                    <div key={msg.id} className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
                       <div
                         className={`max-w-[92%] sm:max-w-[82%] ${
                           msg.role === 'user'
@@ -773,32 +631,23 @@ function MainWorkspace() {
                             Calling Twiggy /mcp tools...
                           </div>
                         )}
-
                         {msg.role === 'assistant' && msg.meta?.latency_ms !== undefined && (
                           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#EFEDE8] pt-2 font-mono text-[10px] uppercase tracking-wider text-[#7A7771]">
                             <span className="tabular-nums">{msg.meta.latency_ms}ms</span>
                             {msg.meta.provider && <span>· {msg.meta.provider}</span>}
                             {msg.meta.cost_usd ? (
-                              <span className="tabular-nums">
-                                · ${msg.meta.cost_usd.toFixed(5)}
-                              </span>
+                              <span className="tabular-nums">· ${msg.meta.cost_usd.toFixed(5)}</span>
                             ) : (
-                              <span className="ed-badge-emerald px-1.5 py-0.5 text-[9px] leading-none">
-                                $0
-                              </span>
+                              <span className="ed-badge-emerald px-1.5 py-0.5 text-[9px] leading-none">$0</span>
                             )}
                             {msg.meta.fallback_used && (
-                              <span
-                                className="ed-badge-amber px-1.5 py-0.5 text-[9px] leading-none"
-                                title={msg.meta.fallback_reason || 'LLM fallback used'}
-                              >
+                              <span className="ed-badge-amber px-1.5 py-0.5 text-[9px] leading-none" title={msg.meta.fallback_reason || 'LLM fallback used'}>
                                 Fallback
                               </span>
                             )}
                           </div>
                         )}
                       </div>
-
                       {msg.role === 'assistant' && msg.tool_calls.length > 0 && (
                         <div className="w-full max-w-[92%] sm:max-w-[82%]">
                           <ToolTrace calls={msg.tool_calls} />
@@ -810,7 +659,6 @@ function MainWorkspace() {
                 </div>
               </div>
 
-              {/* Clean Floating White Pill Composer */}
               <div className="shrink-0 px-3 pb-4 pt-2 lg:px-8">
                 <div className="mx-auto max-w-3xl">
                   <form
@@ -824,41 +672,30 @@ function MainWorkspace() {
                       type="button"
                       onClick={toggleVoiceInput}
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
-                        listening
-                          ? 'animate-pulse bg-[#D97706] text-white'
-                          : 'text-[#52504C] hover:bg-[#EFEDE8] hover:text-[#111111]'
+                        listening ? 'animate-pulse bg-[#D97706] text-white' : 'text-[#52504C] hover:bg-[#EFEDE8] hover:text-[#111111]'
                       }`}
                       title="Voice ordering (Speech-to-Text)"
                       aria-label="Voice ordering"
                     >
                       {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
                     </button>
-
                     <input
                       value={input}
                       onChange={(e) => setInput(e.target.value)}
                       placeholder='Ask for "spicy veg under ₹300 in 30 min" or "haan confirm"...'
                       className="flex-1 bg-transparent px-2 py-1.5 text-sm text-[#111111] placeholder:text-[#8C8881] focus:outline-none"
                     />
-
                     <button
                       type="button"
                       onClick={() => setSpeakReplies((v) => !v)}
                       className={`hidden h-9 w-9 shrink-0 items-center justify-center rounded-full transition sm:flex ${
-                        speakReplies
-                          ? 'bg-[#F0FDFA] text-[#0F766E]'
-                          : 'text-[#7A7771] hover:bg-[#EFEDE8] hover:text-[#111111]'
+                        speakReplies ? 'bg-[#F0FDFA] text-[#0F766E]' : 'text-[#7A7771] hover:bg-[#EFEDE8] hover:text-[#111111]'
                       }`}
                       title="Toggle spoken replies (Text-to-Speech)"
                       aria-label="Toggle spoken replies"
                     >
-                      {speakReplies ? (
-                        <Volume2 className="h-4 w-4" />
-                      ) : (
-                        <VolumeX className="h-4 w-4" />
-                      )}
+                      {speakReplies ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
                     </button>
-
                     {messages.length > 0 && (
                       <button
                         type="button"
@@ -870,12 +707,7 @@ function MainWorkspace() {
                         <RotateCcw className="h-3.5 w-3.5" />
                       </button>
                     )}
-
-                    <button
-                      type="submit"
-                      disabled={sending || !input.trim()}
-                      className="ed-pill-primary inline-flex h-9 shrink-0 items-center gap-1.5 px-4 text-xs"
-                    >
+                    <button type="submit" disabled={sending || !input.trim()} className="ed-pill-primary inline-flex h-9 shrink-0 items-center gap-1.5 px-4 text-xs">
                       <span className="hidden sm:inline">Send</span>
                       <Send className="h-3.5 w-3.5" />
                     </button>
@@ -890,7 +722,7 @@ function MainWorkspace() {
               user={user}
               onAddedToCart={() => {
                 refreshCart();
-                setPreview(null);
+                clearPreview();
               }}
               onToast={showToast}
             />
@@ -902,18 +734,13 @@ function MainWorkspace() {
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div>
                     <span className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#52504C]">
-                      <span className="h-2 w-2 rounded-full bg-[#0F766E]" />
-                      Real-time SSE stream
+                      <span className="h-2 w-2 rounded-full bg-[#0F766E]" /> Real-time SSE stream
                     </span>
                     <h2 className="font-editorial mt-1 text-3xl font-medium tracking-[-0.025em] text-[#111111]">
                       Live Orders
                     </h2>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setProfileOpen(true)}
-                    className="ed-pill-ghost px-4 py-1.5 text-xs"
-                  >
+                  <button type="button" onClick={() => setProfileOpen(true)} className="ed-pill-ghost px-4 py-1.5 text-xs">
                     MCP Key &amp; Config
                   </button>
                 </div>
@@ -923,12 +750,7 @@ function MainWorkspace() {
                   </div>
                 ) : (
                   orders.map((order) => (
-                    <OrderTracker
-                      key={order.id}
-                      order={order}
-                      onCancel={handleCancelOrder}
-                      onReorder={handleReorderOrder}
-                    />
+                    <OrderTracker key={order.id} order={order} onCancel={handleCancelOrder} onReorder={handleReorderOrder} />
                   ))
                 )}
               </div>
@@ -938,45 +760,23 @@ function MainWorkspace() {
           {tab === 'eval' && <EvalInspector onToast={showToast} />}
         </main>
 
-        {/* Desktop Right Cart Panel */}
         <div className="hidden w-[348px] shrink-0 lg:block">
-          <CartPanel
-            cart={cart}
-            preview={preview}
-            highValueAcknowledged={highValueAck}
-            busy={cartBusy}
-            onUpdateQty={handleUpdateQty}
-            onClear={handleClearCart}
-            onPreview={handlePreviewOrder}
-            onConfirmOrder={handleConfirmOrder}
-            onAcknowledgeHighValue={() => setHighValueAck(true)}
-          />
+          <CartPanel {...cartPanelProps} />
         </div>
       </div>
 
-      {/* Mobile Cart Drawer */}
       {mobileCartOpen && (
         <div className="fixed inset-0 z-50 flex justify-end bg-[#111111]/45 backdrop-blur-sm lg:hidden">
           <div className="relative h-full w-full max-w-sm bg-white shadow-2xl">
             <button
               type="button"
               onClick={() => setMobileCartOpen(false)}
-              className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-[#E5E2DC] bg-white text-[#52504C] hover:bg-[#EFEDE8] hover:text-[#111111]"
+              className={`absolute right-3 top-3 z-10 ${iconBtnCls}`}
               aria-label="Close bag"
             >
               <X className="h-4 w-4" />
             </button>
-            <CartPanel
-              cart={cart}
-              preview={preview}
-              highValueAcknowledged={highValueAck}
-              busy={cartBusy}
-              onUpdateQty={handleUpdateQty}
-              onClear={handleClearCart}
-              onPreview={handlePreviewOrder}
-              onConfirmOrder={handleConfirmOrder}
-              onAcknowledgeHighValue={() => setHighValueAck(true)}
-            />
+            <CartPanel {...cartPanelProps} />
           </div>
         </div>
       )}
@@ -996,20 +796,15 @@ function MainWorkspace() {
       {toast && (
         <div
           className={`fixed bottom-5 left-1/2 z-50 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium shadow-[0_12px_32px_rgba(17,17,17,0.16)] ${
-            toast.tone === 'err'
-              ? 'border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C]'
-              : 'border-[#E5E2DC] bg-[#111111] text-white'
+            toast.tone === 'err' ? 'border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C]' : 'border-[#E5E2DC] bg-[#111111] text-white'
           }`}
         >
-          <span
-            className={`h-1.5 w-1.5 rounded-full ${
-              toast.tone === 'err' ? 'bg-[#BE123C]' : 'bg-[#2DD4BF]'
-            }`}
-          />
+          <span className={`h-1.5 w-1.5 rounded-full ${toast.tone === 'err' ? 'bg-[#BE123C]' : 'bg-[#2DD4BF]'}`} />
           {toast.msg}
         </div>
       )}
     </div>
   );
 }
+
 export default App;

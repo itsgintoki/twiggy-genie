@@ -1,53 +1,65 @@
 import React, { useEffect, useState } from 'react';
-import {
-  ArrowLeft,
-  Clock,
-  Flame,
-  Plus,
-  Search,
-  ShieldAlert,
-  Star,
-  Users,
-} from 'lucide-react';
+import { ArrowLeft, Clock, Flame, Plus, Search, ShieldAlert, Star, Users } from 'lucide-react';
 import { api } from '../api';
 import {
-  CITIES,
   CUISINE_IMAGES,
   CUISINE_OPTIONS,
   type DishView,
   type RestaurantView,
   type UserProfile,
 } from '../types';
+import { CitySelect, VegDot } from './FormControls';
 
-interface ExploreViewProps {
+const CuisineChip: React.FC<{
+  label: string;
+  active: boolean;
+  img?: string;
+  onClick: () => void;
+}> = ({ label, active, img, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`group flex shrink-0 flex-col items-center gap-1.5 rounded-2xl border p-2 text-center transition ${
+      active
+        ? 'border-[#111111] bg-[#111111] text-white'
+        : 'border-[#E5E2DC] bg-white text-[#52504C] hover:border-[#D97706]/50 hover:bg-[#FFFBEB]'
+    }`}
+  >
+    {img ? (
+      <img
+        src={img}
+        alt={label}
+        className="h-12 w-20 rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]"
+      />
+    ) : (
+      <div className="flex h-12 w-20 items-center justify-center rounded-xl bg-[#EFEDE8] font-editorial text-xs font-medium text-[#111111]">
+        {label === 'All Cuisines' ? 'All' : label}
+      </div>
+    )}
+    <span className="text-[10px] font-semibold tracking-wide">{label}</span>
+  </button>
+);
+
+export const ExploreView: React.FC<{
   user: UserProfile;
   onAddedToCart: () => void;
   onToast: (msg: string, tone?: 'ok' | 'err') => void;
-}
-
-export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, onToast }) => {
-  const [city, setCity] = useState(user.city);
-  const [cuisine, setCuisine] = useState('');
-  const [query, setQuery] = useState('');
-  const [maxPrice, setMaxPrice] = useState('');
-  const [onlyOpen, setOnlyOpen] = useState(false);
+}> = ({ user, onAddedToCart, onToast }) => {
+  const [filters, setFilters] = useState({ city: user.city, cuisine: '', query: '', maxPrice: '', onlyOpen: false });
   const [restaurants, setRestaurants] = useState<RestaurantView[]>([]);
   const [loading, setLoading] = useState(false);
-  const [selected, setSelected] = useState<{
-    restaurant: RestaurantView;
-    dishes: DishView[];
-  } | null>(null);
+  const [selected, setSelected] = useState<{ restaurant: RestaurantView; dishes: DishView[] } | null>(null);
   const [groupLink, setGroupLink] = useState<string | null>(null);
 
   const loadRestaurants = async () => {
     setLoading(true);
     try {
       const res = await api.restaurants({
-        city,
-        cuisine: cuisine || undefined,
-        q: query || undefined,
-        max_price: maxPrice ? Number(maxPrice) : undefined,
-        only_open: onlyOpen,
+        city: filters.city,
+        cuisine: filters.cuisine || undefined,
+        q: filters.query || undefined,
+        max_price: filters.maxPrice ? Number(filters.maxPrice) : undefined,
+        only_open: filters.onlyOpen,
         limit: 24,
       });
       setRestaurants(res.restaurants);
@@ -59,7 +71,6 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
   };
 
   const allergenKey = user.allergens.join(',');
-
   useEffect(() => {
     loadRestaurants();
     if (selected) {
@@ -69,7 +80,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
         .catch(() => {});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [city, cuisine, onlyOpen, user.diet, allergenKey]);
+  }, [filters.city, filters.cuisine, filters.onlyOpen, user.diet, allergenKey]);
 
   const openMenu = async (r: RestaurantView) => {
     setGroupLink(null);
@@ -88,21 +99,15 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
       onToast(`Added ${dish.name} to your bag`, 'ok');
     } catch (err) {
       const typed = err as Error & { code?: string };
-      if (typed.code === 'CART_RESTAURANT_CONFLICT') {
-        const replace = window.confirm(`${typed.message}\n\nReplace current bag?`);
-        if (replace) {
-          try {
-            await api.addToCart(dish.id, 1, true);
-            onAddedToCart();
-            onToast(`Switched bag & added ${dish.name}`, 'ok');
-          } catch (replaceErr) {
-            onToast(
-              replaceErr instanceof Error ? replaceErr.message : 'Could not add dish',
-              'err'
-            );
-          }
+      if (typed.code === 'CART_RESTAURANT_CONFLICT' && window.confirm(`${typed.message}\n\nReplace current bag?`)) {
+        try {
+          await api.addToCart(dish.id, 1, true);
+          onAddedToCart();
+          onToast(`Switched bag & added ${dish.name}`, 'ok');
+        } catch (e) {
+          onToast(e instanceof Error ? e.message : 'Could not add dish', 'err');
         }
-      } else {
+      } else if (typed.code !== 'CART_RESTAURANT_CONFLICT') {
         onToast(typed.message, 'err');
       }
     }
@@ -123,30 +128,25 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
   return (
     <div className="flex-1 overflow-y-auto p-5 lg:p-8">
       <div className="mx-auto max-w-5xl">
-        {/* Filter bar */}
         <div className="ed-surface mb-6 flex flex-wrap items-center gap-2.5 rounded-3xl p-3">
           <div className="relative min-w-[200px] flex-1">
             <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7A7771]" />
             <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              value={filters.query}
+              onChange={(e) => setFilters((f) => ({ ...f, query: e.target.value }))}
               onKeyDown={(e) => e.key === 'Enter' && loadRestaurants()}
               placeholder="Search dishes, kitchens, or ID (e.g. R007, R013)..."
               className="ed-input w-full rounded-full py-2 pl-10 pr-4 text-sm"
             />
           </div>
-          <select
-            value={city}
-            onChange={(e) => setCity(e.target.value)}
+          <CitySelect
+            value={filters.city}
+            onChange={(city) => setFilters((f) => ({ ...f, city }))}
             className="ed-input rounded-full px-3.5 py-2 text-xs font-medium"
-          >
-            {CITIES.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
+          />
           <select
-            value={cuisine}
-            onChange={(e) => setCuisine(e.target.value)}
+            value={filters.cuisine}
+            onChange={(e) => setFilters((f) => ({ ...f, cuisine: e.target.value }))}
             className="ed-input rounded-full px-3.5 py-2 text-xs font-medium"
           >
             <option value="">All Cuisines</option>
@@ -156,95 +156,59 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
           </select>
           <input
             type="number"
-            value={maxPrice}
-            onChange={(e) => setMaxPrice(e.target.value)}
+            value={filters.maxPrice}
+            onChange={(e) => setFilters((f) => ({ ...f, maxPrice: e.target.value }))}
             placeholder="Max ₹"
             className="ed-input w-24 rounded-full px-3.5 py-2 font-mono text-xs tabular-nums"
           />
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#E5E2DC] bg-[#F8F7F4] px-3.5 py-2 text-xs font-medium text-[#52504C]">
             <input
               type="checkbox"
-              checked={onlyOpen}
-              onChange={(e) => setOnlyOpen(e.target.checked)}
+              checked={filters.onlyOpen}
+              onChange={(e) => setFilters((f) => ({ ...f, onlyOpen: e.target.checked }))}
               className="h-3.5 w-3.5 accent-[#111111]"
             />
             Open only
           </label>
-          <button
-            type="button"
-            onClick={loadRestaurants}
-            className="ed-pill-primary px-5 py-2 text-xs"
-          >
+          <button type="button" onClick={loadRestaurants} className="ed-pill-primary px-5 py-2 text-xs">
             Filter
           </button>
         </div>
 
-        {/* One-tap cuisine photo cards */}
         {!selected && (
           <>
             <div className="mb-5 flex gap-2.5 overflow-x-auto pb-1">
-              <button
-                type="button"
-                onClick={() => setCuisine('')}
-                className={`group flex shrink-0 flex-col items-center gap-1.5 rounded-2xl border p-2 text-center transition ${
-                  cuisine === ''
-                    ? 'border-[#111111] bg-[#111111] text-white'
-                    : 'border-[#E5E2DC] bg-white text-[#52504C] hover:border-[#D97706]/50 hover:bg-[#FFFBEB]'
-                }`}
-              >
-                <div className="flex h-12 w-20 items-center justify-center rounded-xl bg-[#EFEDE8] font-editorial text-sm font-medium text-[#111111]">
-                  All
-                </div>
-                <span className="text-[10px] font-semibold tracking-wide">All Cuisines</span>
-              </button>
-              {CUISINE_OPTIONS.map((cat) => {
-                const active = cuisine === cat;
-                const img = CUISINE_IMAGES[cat];
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCuisine(active ? '' : cat)}
-                    className={`group flex shrink-0 flex-col items-center gap-1.5 rounded-2xl border p-2 text-center transition ${
-                      active
-                        ? 'border-[#111111] bg-[#111111] text-white'
-                        : 'border-[#E5E2DC] bg-white text-[#52504C] hover:border-[#D97706]/50 hover:bg-[#FFFBEB]'
-                    }`}
-                  >
-                    {img ? (
-                      <img
-                        src={img}
-                        alt={cat}
-                        className="h-12 w-20 rounded-xl object-cover transition duration-300 group-hover:scale-[1.03]"
-                      />
-                    ) : (
-                      <div className="flex h-12 w-20 items-center justify-center rounded-xl bg-[#F0FDFA] font-editorial text-xs font-medium text-[#0F766E]">
-                        {cat}
-                      </div>
-                    )}
-                    <span className="text-[10px] font-semibold tracking-wide">{cat}</span>
-                  </button>
-                );
-              })}
+              <CuisineChip
+                label="All Cuisines"
+                active={filters.cuisine === ''}
+                onClick={() => setFilters((f) => ({ ...f, cuisine: '' }))}
+              />
+              {CUISINE_OPTIONS.map((cat) => (
+                <CuisineChip
+                  key={cat}
+                  label={cat}
+                  img={CUISINE_IMAGES[cat]}
+                  active={filters.cuisine === cat}
+                  onClick={() => setFilters((f) => ({ ...f, cuisine: f.cuisine === cat ? '' : cat }))}
+                />
+              ))}
             </div>
 
-            {/* Subtle featured editorial banner */}
             <div className="ed-surface mb-6 grid items-center gap-4 overflow-hidden rounded-3xl p-4 sm:grid-cols-[180px_1fr] sm:p-5">
               <div className="overflow-hidden rounded-2xl bg-[#EFEDE8]">
                 <img
-                  src={(cuisine && CUISINE_IMAGES[cuisine]) || '/hero-dish.jpg'}
-                  alt={cuisine || 'Curated kitchen dish'}
+                  src={(filters.cuisine && CUISINE_IMAGES[filters.cuisine]) || '/hero-dish.jpg'}
+                  alt={filters.cuisine || 'Curated kitchen dish'}
                   className="aspect-[16/10] w-full object-cover sm:aspect-[4/3]"
                 />
               </div>
               <div className="px-1">
                 <div className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#B45309]">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#D97706]" />
-                  {cuisine ? `${cuisine} in ${city}` : `Curated in ${city}`}
+                  {filters.cuisine ? `${filters.cuisine} in ${filters.city}` : `Curated in ${filters.city}`}
                 </div>
                 <h2 className="font-editorial mt-1.5 text-2xl font-medium tracking-[-0.025em] text-[#111111]">
-                  Every dish screened for{' '}
-                  <span className="font-wordmark font-normal">{user.diet}</span> safety
+                  Every dish screened for <span className="font-wordmark font-normal">{user.diet}</span> safety
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-[#52504C]">
                   {user.allergens.length > 0
@@ -304,7 +268,6 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
                   </button>
                 )}
               </div>
-
               {groupLink && (
                 <div className="mt-4 rounded-2xl border border-[#0F766E]/20 bg-[#F0FDFA] px-4 py-2.5 font-mono text-xs text-[#0F766E]">
                   Share link:{' '}
@@ -320,35 +283,13 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
                 <div
                   key={dish.id}
                   className={`flex items-start justify-between gap-3 rounded-2xl p-4 transition ${
-                    dish.safe_for_user
-                      ? 'ed-surface-hover'
-                      : 'border border-[#FECDD3] bg-[#FFF5F6]'
+                    dish.safe_for_user ? 'ed-surface-hover' : 'border border-[#FECDD3] bg-[#FFF5F6]'
                   }`}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span
-                        className={`inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center rounded-sm border ${
-                          dish.veg_type === 'veg'
-                            ? 'border-[#0F766E]'
-                            : dish.veg_type === 'egg'
-                              ? 'border-[#D97706]'
-                              : 'border-[#BE123C]'
-                        }`}
-                      >
-                        <span
-                          className={`h-1 w-1 rounded-full ${
-                            dish.veg_type === 'veg'
-                              ? 'bg-[#0F766E]'
-                              : dish.veg_type === 'egg'
-                                ? 'bg-[#D97706]'
-                                : 'bg-[#BE123C]'
-                          }`}
-                        />
-                      </span>
-                      <span className="truncate text-sm font-semibold text-[#111111]">
-                        {dish.name}
-                      </span>
+                      <VegDot vegType={dish.veg_type} />
+                      <span className="truncate text-sm font-semibold text-[#111111]">{dish.name}</span>
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums text-[#52504C]">
                       <span className="font-semibold text-[#111111]">₹{dish.price}</span>
@@ -376,11 +317,10 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
                       </div>
                     )}
                   </div>
-
                   <button
                     type="button"
                     onClick={() => handleAdd(dish)}
-                    className={`shrink-0 inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                       dish.safe_for_user
                         ? 'ed-pill-primary'
                         : 'border border-[#FDA4AF] bg-white text-[#BE123C] hover:bg-[#FFF1F2]'
@@ -422,7 +362,6 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
                       <Star className="h-3 w-3 fill-[#D97706] text-[#D97706]" /> {r.rating}
                     </span>
                   </div>
-
                   <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-[#52504C]">
                     <span className="inline-flex items-center gap-1">
                       <Clock className="h-3 w-3 text-[#0F766E]" /> ~{r.eta_minutes} min
@@ -440,13 +379,9 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
                     )}
                   </div>
                 </div>
-
                 {r.matching_dishes && r.matching_dishes.length > 0 && (
                   <div className="mt-4 border-t border-[#EFEDE8] pt-3 text-[11px] text-[#52504C]">
-                    {r.matching_dishes
-                      .slice(0, 2)
-                      .map((d) => `${d.name} (₹${d.price})`)
-                      .join(' · ')}
+                    {r.matching_dishes.slice(0, 2).map((d) => `${d.name} (₹${d.price})`).join(' · ')}
                   </div>
                 )}
               </button>

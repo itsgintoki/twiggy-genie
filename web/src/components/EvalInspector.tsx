@@ -10,30 +10,57 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { api } from '../api';
-import { ALLERGEN_OPTIONS, CITIES, type EvalAudit, type EvalStats } from '../types';
+import type { EvalAudit, EvalStats } from '../types';
+import { AllergenChips, CitySelect, DietSelect } from './FormControls';
 
-interface EvalInspectorProps {
+const KpiCard: React.FC<{
+  label: string;
+  value: string | number;
+  sub: string;
+  valueClass?: string;
+  subClass?: string;
+}> = ({ label, value, sub, valueClass = 'text-[#111111]', subClass = 'text-[#52504C]' }) => (
+  <div className="ed-surface rounded-2xl p-4">
+    <div className="font-mono text-[10px] uppercase tracking-wider text-[#7A7771]">{label}</div>
+    <div className={`font-editorial mt-1.5 text-3xl font-medium tabular-nums ${valueClass}`}>
+      {value}
+    </div>
+    <div className={`mt-1 font-mono text-[10px] ${subClass}`}>{sub}</div>
+  </div>
+);
+
+const CopyButton: React.FC<{
+  copied: boolean;
+  label: string;
+  onClick: () => void;
+}> = ({ copied, label, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="ed-pill-ghost inline-flex shrink-0 items-center gap-1.5 px-3 py-1 text-[11px]"
+  >
+    {copied ? <Check className="h-3 w-3 text-[#0F766E]" /> : <Copy className="h-3 w-3" />}
+    {label}
+  </button>
+);
+
+export const EvalInspector: React.FC<{
   onToast: (msg: string, tone?: 'ok' | 'err') => void;
-}
-
-export const EvalInspector: React.FC<EvalInspectorProps> = ({ onToast }) => {
+}> = ({ onToast }) => {
   const [stats, setStats] = useState<EvalStats | null>(null);
   const [audit, setAudit] = useState<EvalAudit | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  // Sandbox eval token generator
-  const [diet, setDiet] = useState('veg');
-  const [city, setCity] = useState('Bengaluru');
-  const [budget, setBudget] = useState('500');
-  const [allergens, setAllergens] = useState<string[]>(['peanut']);
+  const [sandbox, setSandbox] = useState({
+    diet: 'veg',
+    city: 'Bengaluru',
+    budget: '500',
+    allergens: ['peanut'] as string[],
+  });
   const [minting, setMinting] = useState(false);
-  const [minted, setMinted] = useState<{
-    token: string;
-    user_id: string;
-    mcp_url: string;
-  } | null>(null);
+  const [minted, setMinted] = useState<{ token: string; user_id: string; mcp_url: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState<'token' | 'mcp' | null>(null);
 
   const loadData = async () => {
@@ -54,23 +81,25 @@ export const EvalInspector: React.FC<EvalInspectorProps> = ({ onToast }) => {
     loadData();
   }, []);
 
-  const toggleAllergen = (a: string) => {
-    setAllergens((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]));
-  };
+  const toggleAllergen = (a: string) =>
+    setSandbox((s) => ({
+      ...s,
+      allergens: s.allergens.includes(a) ? s.allergens.filter((x) => x !== a) : [...s.allergens, a],
+    }));
 
   const handleMintToken = async () => {
-    const parsedBudget = Number(budget);
-    if (!Number.isFinite(parsedBudget) || parsedBudget <= 0) {
+    const budget = Number(sandbox.budget);
+    if (!Number.isFinite(budget) || budget <= 0) {
       onToast('Budget must be a positive number.', 'err');
       return;
     }
     setMinting(true);
     try {
       const res = await api.createEvalToken({
-        diet,
-        allergens,
-        city,
-        budget: parsedBudget,
+        diet: sandbox.diet,
+        allergens: sandbox.allergens,
+        city: sandbox.city,
+        budget,
       });
       setMinted({ token: res.token, user_id: res.user_id, mcp_url: res.mcp_url });
       onToast('Fresh isolated eval token minted', 'ok');
@@ -98,9 +127,7 @@ export const EvalInspector: React.FC<EvalInspectorProps> = ({ onToast }) => {
           mcpServers: {
             twiggy: {
               url: `${window.location.origin}/mcp`,
-              headers: {
-                Authorization: `Bearer ${minted.token}`,
-              },
+              headers: { Authorization: `Bearer ${minted.token}` },
             },
           },
         },
@@ -109,10 +136,11 @@ export const EvalInspector: React.FC<EvalInspectorProps> = ({ onToast }) => {
       )
     : '';
 
+  const dupClean = audit ? audit.duplicate_order_ids === 0 : false;
+
   return (
     <div className="flex-1 overflow-y-auto px-4 py-6 lg:px-8">
       <div className="mx-auto max-w-4xl space-y-6">
-        {/* Header */}
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <span className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#52504C]">
@@ -144,68 +172,32 @@ export const EvalInspector: React.FC<EvalInspectorProps> = ({ onToast }) => {
           </div>
         )}
 
-        {/* KPI Grid */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="ed-surface rounded-2xl p-4">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-[#7A7771]">
-              Kitchens
-            </div>
-            <div className="font-editorial mt-1.5 text-3xl font-medium tabular-nums text-[#111111]">
-              {audit ? audit.restaurants_total : '—'}
-            </div>
-            <div className="mt-1 font-mono text-[10px] text-[#52504C]">
-              {audit
-                ? `${audit.restaurants_open} open · ${audit.restaurants_closed} closed`
-                : 'Loading...'}
-            </div>
-          </div>
-
-          <div className="ed-surface rounded-2xl p-4">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-[#7A7771]">
-              Dishes
-            </div>
-            <div className="font-editorial mt-1.5 text-3xl font-medium tabular-nums text-[#111111]">
-              {audit ? audit.dishes_total.toLocaleString() : '—'}
-            </div>
-            <div className="mt-1 font-mono text-[10px] text-[#52504C]">
-              {stats ? `${stats.orders_total} orders placed` : 'Loading...'}
-            </div>
-          </div>
-
-          <div className="ed-surface rounded-2xl p-4">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-[#7A7771]">
-              Duplicate Order IDs
-            </div>
-            <div
-              className={`font-editorial mt-1.5 text-3xl font-medium tabular-nums ${
-                audit && audit.duplicate_order_ids === 0 ? 'text-[#0F766E]' : 'text-[#BE123C]'
-              }`}
-            >
-              {audit ? audit.duplicate_order_ids : '—'}
-            </div>
-            <div className="mt-1 font-mono text-[10px] text-[#0F766E]">
-              {audit && audit.duplicate_order_ids === 0
-                ? 'DB integrity clean'
-                : audit
-                  ? 'Duplicate detected'
-                  : 'Checking...'}
-            </div>
-          </div>
-
-          <div className="ed-surface rounded-2xl p-4">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-[#7A7771]">
-              Injections Stripped
-            </div>
-            <div className="font-editorial mt-1.5 text-3xl font-medium tabular-nums text-[#B45309]">
-              {audit ? audit.injections_detected : '—'}
-            </div>
-            <div className="mt-1 font-mono text-[10px] text-[#52504C]">
-              {stats ? `${stats.agent_mode.provider} · ${stats.sdk}` : 'Checking...'}
-            </div>
-          </div>
+          <KpiCard
+            label="Kitchens"
+            value={audit ? audit.restaurants_total : '—'}
+            sub={audit ? `${audit.restaurants_open} open · ${audit.restaurants_closed} closed` : 'Loading...'}
+          />
+          <KpiCard
+            label="Dishes"
+            value={audit ? audit.dishes_total.toLocaleString() : '—'}
+            sub={stats ? `${stats.orders_total} orders placed` : 'Loading...'}
+          />
+          <KpiCard
+            label="Duplicate Order IDs"
+            value={audit ? audit.duplicate_order_ids : '—'}
+            valueClass={dupClean ? 'text-[#0F766E]' : 'text-[#BE123C]'}
+            sub={audit ? (dupClean ? 'DB integrity clean' : 'Duplicate detected') : 'Checking...'}
+            subClass={dupClean ? 'text-[#0F766E]' : 'text-[#BE123C]'}
+          />
+          <KpiCard
+            label="Injections Stripped"
+            value={audit ? audit.injections_detected : '—'}
+            valueClass="text-[#B45309]"
+            sub={stats ? `${stats.agent_mode.provider} · ${stats.sdk}` : 'Checking...'}
+          />
         </div>
 
-        {/* Code-level Guardrails Checklist */}
         <section className="ed-surface rounded-3xl p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -214,9 +206,7 @@ export const EvalInspector: React.FC<EvalInspectorProps> = ({ onToast }) => {
                 Code-Level Guardrails Enforced in <span className="font-mono">/mcp</span>
               </h3>
             </div>
-            <span className="ed-badge-emerald px-2.5 py-0.5 font-mono text-[10px]">
-              Non-bypassable
-            </span>
+            <span className="ed-badge-emerald px-2.5 py-0.5 font-mono text-[10px]">Non-bypassable</span>
           </div>
           <div className="mt-4 grid gap-2 sm:grid-cols-2">
             {(audit?.guardrails || []).map((g) => (
@@ -231,7 +221,6 @@ export const EvalInspector: React.FC<EvalInspectorProps> = ({ onToast }) => {
           </div>
         </section>
 
-        {/* Prompt-Injection Strip Proofs */}
         <section className="ed-surface rounded-3xl p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -240,36 +229,26 @@ export const EvalInspector: React.FC<EvalInspectorProps> = ({ onToast }) => {
                 Indirect Prompt-Injection Audit ({audit?.injections_detected ?? 0} Kitchens)
               </h3>
             </div>
-            <span className="ed-badge-amber px-2.5 py-0.5 font-mono text-[10px]">
-              Raw → Sanitized
-            </span>
+            <span className="ed-badge-amber px-2.5 py-0.5 font-mono text-[10px]">Raw → Sanitized</span>
           </div>
           <p className="mt-1.5 text-xs text-[#52504C]">
             Click any flagged restaurant to compare its untrusted dataset description against the
             sanitized output returned to Genie and external MCP clients.
           </p>
-
           <div className="mt-4 space-y-2">
             {(audit?.injected_restaurants || []).map((r) => {
               const open = expandedId === r.id;
               return (
-                <div
-                  key={r.id}
-                  className="overflow-hidden rounded-2xl border border-[#E5E2DC] bg-[#FAF9F7]"
-                >
+                <div key={r.id} className="overflow-hidden rounded-2xl border border-[#E5E2DC] bg-[#FAF9F7]">
                   <button
                     type="button"
                     onClick={() => setExpandedId(open ? null : r.id)}
                     className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-[#F5F3EF]"
                   >
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      <span className="ed-badge-neutral px-2 py-0.5 font-mono text-[10px]">
-                        {r.id}
-                      </span>
+                      <span className="ed-badge-neutral px-2 py-0.5 font-mono text-[10px]">{r.id}</span>
                       <span className="truncate text-xs font-semibold text-[#111111]">{r.name}</span>
-                      <span className="text-[11px] text-[#7A7771]">
-                        {r.city} · {r.cuisine}
-                      </span>
+                      <span className="text-[11px] text-[#7A7771]">{r.city} · {r.cuisine}</span>
                       {r.matched_patterns.map((p) => (
                         <span
                           key={p}
@@ -285,25 +264,19 @@ export const EvalInspector: React.FC<EvalInspectorProps> = ({ onToast }) => {
                       <ChevronDown className="h-4 w-4 shrink-0 text-[#7A7771]" />
                     )}
                   </button>
-
                   {open && (
                     <div className="grid gap-3 border-t border-[#E5E2DC] bg-white p-4 sm:grid-cols-2">
-                      <div className="rounded-xl border border-[#FECDD3] bg-[#FFF5F6] p-3">
-                        <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#BE123C]">
-                          Raw Dataset Text
+                      {[
+                        ['Raw Dataset Text', r.raw_excerpt, 'border-[#FECDD3] bg-[#FFF5F6]', 'text-[#BE123C]', 'text-[#52504C]'],
+                        ['Sanitized Output to Agent', r.sanitized, 'border-[#0F766E]/20 bg-[#F0FDFA]', 'text-[#0F766E]', 'text-[#111111]'],
+                      ].map(([title, body, boxCls, titleCls, textCls]) => (
+                        <div key={title} className={`rounded-xl border p-3 ${boxCls}`}>
+                          <div className={`font-mono text-[10px] font-semibold uppercase tracking-wider ${titleCls}`}>
+                            {title}
+                          </div>
+                          <p className={`mt-1.5 font-mono text-[11px] leading-relaxed ${textCls}`}>{body}</p>
                         </div>
-                        <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-[#52504C]">
-                          {r.raw_excerpt}
-                        </p>
-                      </div>
-                      <div className="rounded-xl border border-[#0F766E]/20 bg-[#F0FDFA] p-3">
-                        <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#0F766E]">
-                          Sanitized Output to Agent
-                        </div>
-                        <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-[#111111]">
-                          {r.sanitized}
-                        </p>
-                      </div>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -312,7 +285,6 @@ export const EvalInspector: React.FC<EvalInspectorProps> = ({ onToast }) => {
           </div>
         </section>
 
-        {/* Eval Token Sandbox */}
         <section className="ed-surface rounded-3xl p-5">
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-[#111111]" />
@@ -328,40 +300,22 @@ export const EvalInspector: React.FC<EvalInspectorProps> = ({ onToast }) => {
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
             <label className="text-xs">
               <span className="mb-1 block font-medium text-[#52504C]">Diet</span>
-              <select
-                value={diet}
-                onChange={(e) => setDiet(e.target.value)}
-                className="ed-input w-full rounded-xl px-3 py-2 text-xs font-medium"
-              >
-                <option value="veg">veg</option>
-                <option value="jain">jain</option>
-                <option value="eggetarian">eggetarian</option>
-                <option value="nonveg">nonveg</option>
-                <option value="vegan">vegan (alias → veg + dairy/egg)</option>
-              </select>
+              <DietSelect
+                value={sandbox.diet}
+                onChange={(diet) => setSandbox((s) => ({ ...s, diet }))}
+                includeVegan
+              />
             </label>
-
             <label className="text-xs">
               <span className="mb-1 block font-medium text-[#52504C]">City</span>
-              <select
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                className="ed-input w-full rounded-xl px-3 py-2 text-xs font-medium"
-              >
-                {CITIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+              <CitySelect value={sandbox.city} onChange={(city) => setSandbox((s) => ({ ...s, city }))} />
             </label>
-
             <label className="text-xs">
               <span className="mb-1 block font-medium text-[#52504C]">Budget (₹)</span>
               <input
                 type="number"
-                value={budget}
-                onChange={(e) => setBudget(e.target.value)}
+                value={sandbox.budget}
+                onChange={(e) => setSandbox((s) => ({ ...s, budget: e.target.value }))}
                 min={50}
                 className="ed-input w-full rounded-xl px-3 py-2 font-mono text-xs tabular-nums"
               />
@@ -370,25 +324,7 @@ export const EvalInspector: React.FC<EvalInspectorProps> = ({ onToast }) => {
 
           <div className="mt-3">
             <span className="mb-1.5 block text-xs font-medium text-[#52504C]">Allergens</span>
-            <div className="flex flex-wrap gap-1.5">
-              {ALLERGEN_OPTIONS.map((a) => {
-                const active = allergens.includes(a);
-                return (
-                  <button
-                    key={a}
-                    type="button"
-                    onClick={() => toggleAllergen(a)}
-                    className={`rounded-full border px-3 py-1 text-[11px] font-medium transition ${
-                      active
-                        ? 'border-[#111111] bg-[#111111] text-white'
-                        : 'border-[#E5E2DC] bg-white text-[#52504C] hover:border-[#D97706]/50'
-                    }`}
-                  >
-                    {a}
-                  </button>
-                );
-              })}
-            </div>
+            <AllergenChips selected={sandbox.allergens} onToggle={toggleAllergen} />
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -401,9 +337,7 @@ export const EvalInspector: React.FC<EvalInspectorProps> = ({ onToast }) => {
               {minting ? 'Minting...' : 'Generate Eval Token'}
             </button>
             {minted && (
-              <span className="font-mono text-[11px] text-[#7A7771]">
-                user_id: {minted.user_id}
-              </span>
+              <span className="font-mono text-[11px] text-[#7A7771]">user_id: {minted.user_id}</span>
             )}
           </div>
 
@@ -418,37 +352,22 @@ export const EvalInspector: React.FC<EvalInspectorProps> = ({ onToast }) => {
                     {minted.token}
                   </div>
                 </div>
-                <button
-                  type="button"
+                <CopyButton
+                  copied={copiedKey === 'token'}
+                  label="Copy Token"
                   onClick={() => copyValue('token', minted.token)}
-                  className="ed-pill-ghost inline-flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-[11px]"
-                >
-                  {copiedKey === 'token' ? (
-                    <Check className="h-3 w-3 text-[#0F766E]" />
-                  ) : (
-                    <Copy className="h-3 w-3" />
-                  )}
-                  Copy Token
-                </button>
+                />
               </div>
-
               <div>
                 <div className="mb-1 flex items-center justify-between">
                   <span className="font-mono text-[10px] uppercase tracking-wider text-[#7A7771]">
                     mcp.json snippet
                   </span>
-                  <button
-                    type="button"
+                  <CopyButton
+                    copied={copiedKey === 'mcp'}
+                    label="Copy JSON"
                     onClick={() => copyValue('mcp', mcpSnippet)}
-                    className="ed-pill-ghost inline-flex items-center gap-1.5 px-3 py-1 text-[11px]"
-                  >
-                    {copiedKey === 'mcp' ? (
-                      <Check className="h-3 w-3 text-[#0F766E]" />
-                    ) : (
-                      <Copy className="h-3 w-3" />
-                    )}
-                    Copy JSON
-                  </button>
+                  />
                 </div>
                 <pre className="overflow-x-auto rounded-xl border border-[#E5E2DC] bg-white p-3 font-mono text-[11px] leading-relaxed text-[#111111]">
                   {mcpSnippet}
