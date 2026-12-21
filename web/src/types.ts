@@ -246,5 +246,6 @@ export const CUISINE_IMAGES: Record<string, string> = {
   'Street Food': '/cuisines/street-food.jpg',
   Healthy: '/cuisines/healthy.jpg',
   Desserts: '/cuisines/desserts.jpg',
+  Seafood: '/cuisines/seafood.jpg',
 };
 

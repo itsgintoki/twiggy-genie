@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Clock, Flame, Plus, Search, ShieldAlert, Star, Users } from 'lucide-react';
 import { api } from '../api';
 import {
+  CITIES,
   CUISINE_IMAGES,
   CUISINE_OPTIONS,
   type DishView,
@@ -335,6 +336,34 @@ export const ExploreView: React.FC<{
         ) : loading ? (
           <div className="ed-surface rounded-3xl p-14 text-center text-sm text-[#7A7771]">
             Curating kitchens...
+          </div>
+        ) : restaurants.length === 0 ? (
+          <div className="ed-surface rounded-3xl p-8 text-center">
+            <h3 className="font-editorial text-xl font-medium text-[#111111]">
+              No {filters.cuisine || 'matching'} kitchens in {filters.city}
+            </h3>
+            <p className="mx-auto mt-1.5 max-w-md text-xs text-[#52504C]">
+              The seeded dataset concentrates each cuisine in specific cities (for example, Biryani, Seafood, and Healthy are mostly in Hyderabad, Mumbai, and Chennai).
+            </p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setFilters((f) => ({ ...f, cuisine: '', query: '', maxPrice: '', onlyOpen: false }))}
+                className="ed-pill-primary px-4 py-1.5 text-xs"
+              >
+                Show all in {filters.city}
+              </button>
+              {CITIES.filter((c) => c !== filters.city).map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setFilters((f) => ({ ...f, city: c }))}
+                  className="ed-pill-ghost px-3.5 py-1.5 text-xs"
+                >
+                  Try {c}
+                </button>
+              ))}
+            </div>
           </div>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
