@@ -204,26 +204,6 @@ Run `npm run eval` to reproduce against `data/twiggy_genie_v1/intents.json` (sav
 
 ---
 
-## AI Usage Log
-
-This project was built with AI coding assistance (pair-programming workflow) under human architecture review and verification:
-
-| Step | What AI Assisted With | Human Review / Fix / Verification |
-|---|---|---|
-| Backend & MCP scaffolding | Express API, SQLite schema, stateless `StreamableHTTPServerTransport` MCP server with Zod schemas, scrypt/token auth | Verified exact required endpoint & tool names (`POST /api/eval/token`, `POST /mcp`, all 8 tools) and exact dataset IDs (`R001`–`R120`, `D0001`–`D3000`) |
-| Guardrails & tests | Wrote `commerce.ts` checks, `detectAndSanitizeInjection()`, and expanded 20-test Vitest suite | Audited all 8 injected restaurants, lifecycle transitions, post-preview profile mutations, address-override defense, and `eval/token` coercion |
-| Eval debugging | Generated 40-intent harness (`evals/run_eval.ts`) | Caught that intents #9/#16/#23/#30/#37 (`"jain food, gluten free"`) falsely refused due to prefix-only negation regex; fixed suffix negation (`<allergen>-?free`) and compound query relaxation (`paneer biryani` → `paneer`) |
-| Vercel AI SDK refactor | Refactored `src/agent/llm.ts` onto Vercel AI SDK (`ai` v4) | Verified peer deps with `@modelcontextprotocol/sdk` & Zod, built cleanly, passed 20/20 tests & 40/40 evals |
-| Editorial UI, Safety Inspector & Deep Audit | Added 6 unique cuisine photos, `POST /api/orders/:id/reorder`, `GET /api/eval/audit`, `EvalInspector` Safety tab, expandable order timeline, CI workflow, and `vercel.json` | Deep audit caught & fixed 5 real bugs: `getChatHistory` returning oldest 20 instead of latest 20, missing `host_user_id` scope on `group_orders` status update, missing optimistic status locks in `cancelOrder` & `simulator.ts`, inconsistent `vegan` expansion outside `/api/eval/token`, and `EvalStats.database` TS key mismatch. Verified 0 duplicates in DB, restarted live server, 20/20 tests, 40/40 evals |
-
----
-
-## What You Built (3-Line Submission Summary)
-
-> Twiggy Genie orders from 120 restaurants and 3,000 dishes across 6 cities via an editorial React agent, Express API, and remote MCP server (`/mcp`) with live tracking, group orders, and weather tips. Built with Node, TypeScript, Vercel AI SDK, and SQLite WAL; Genie calls `/mcp` using free LLMs (Groq, Gemini, OpenRouter `:free`) with deterministic fallback and code-level diet, allergen, injection, and single-use `confirmation_id` guardrails (20/20 tests, 40/40 evals). Next: live multi-provider LLM evals and persistent hosted DB.
-
----
-
 ## Walkthrough Notes
 
 1. **Why does the confirmation ID live in code?**
