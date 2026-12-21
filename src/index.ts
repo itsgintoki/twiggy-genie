@@ -14,6 +14,7 @@ export function createApp(dbPathOverride?: string) {
   ensureSeeded(db);
 
   const app = express();
+  app.set('trust proxy', 1);
   app.use(
     cors({
       origin: config.corsOrigins === '*' ? true : config.corsOrigins.split(',').map((s) => s.trim()),

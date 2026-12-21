@@ -1,31 +1,37 @@
 # Multi-stage production build for Twiggy Commerce API + MCP Server + Genie Web App
-FROM node:22-bookworm-slim AS builder
-
+FROM node:22-bookworm-slim AS base
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ && rm -rf /var/lib/apt/lists/*
-
 COPY package.json package-lock.json* ./
-RUN npm ci
 
+FROM base AS prod-deps
+RUN npm ci --omit=dev && npm cache clean --force
+
+FROM base AS builder
+RUN npm ci
 COPY tsconfig.server.json tsconfig.web.json ./
 COPY src ./src
 COPY web ./web
-COPY data ./data
-
+COPY data/twiggy_genie_v1 ./data/twiggy_genie_v1
 RUN npm run build
 
 FROM node:22-bookworm-slim AS runner
 WORKDIR /app
-ENV NODE_ENV=production
-ENV PORT=3000
-ENV HOST=0.0.0.0
-ENV DB_PATH=/app/data/twiggy.sqlite
+ENV NODE_ENV=production \
+    PORT=3000 \
+    HOST=0.0.0.0 \
+    DB_PATH=/app/data/twiggy.sqlite
 
-COPY package.json package-lock.json* ./
-RUN npm ci --omit=dev && npm cache clean --force
-
+COPY --from=prod-deps /app/node_modules ./node_modules
+COPY package.json ./
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/data/twiggy_genie_v1 ./data/twiggy_genie_v1
 
+RUN mkdir -p /app/data && chown -R node:node /app
+USER node
+
 EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+
 CMD ["node", "dist/server/index.js"]
