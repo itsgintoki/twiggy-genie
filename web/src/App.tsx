@@ -13,8 +13,6 @@ import {
   Settings2,
   ShieldCheck,
   ShoppingBag,
-  Sparkles,
-  UtensilsCrossed,
   Volume2,
   VolumeX,
   X,
@@ -388,9 +386,10 @@ function MainWorkspace() {
 
   if (!authReady) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="nb-card bg-[#FFE14D] px-6 py-4 font-mono text-sm font-bold uppercase">
-          Booting Twiggy Genie...
+      <div className="au-canvas flex min-h-screen items-center justify-center">
+        <div className="au-glass inline-flex items-center gap-2.5 rounded-full px-5 py-2.5 text-xs font-medium tracking-wide text-white/90">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-[#D6F85A]" />
+          Loading Twiggy...
         </div>
       </div>
     );
@@ -413,92 +412,98 @@ function MainWorkspace() {
     'Bhai kuch teekha veg mangwa do 300 ke andar',
   ].slice(0, 4);
 
-  const promptBgColors = ['bg-[#FFE14D]', 'bg-[#B8F255]', 'bg-[#5CE1FF]', 'bg-white'];
+  const firstName = user.name.split(' ')[0];
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
-      {/* Top Brutalist Navbar */}
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b-[3px] border-[#111111] bg-white px-3 py-2.5 lg:px-5">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="nb-card-sm flex h-10 w-10 shrink-0 items-center justify-center bg-[#FF5C1A] text-white -rotate-2">
-            <UtensilsCrossed className="h-5 w-5" />
-          </div>
-          <div className="hidden sm:block">
-            <div className="font-display text-base font-bold uppercase leading-none text-[#111111]">
-              Twiggy Genie
-            </div>
-            <div className="mt-0.5 font-mono text-[10px] font-bold uppercase text-neutral-600">
-              {agentMode
-                ? agentMode.provider === 'deterministic'
-                  ? 'MCP LOCAL PLANNER (₹0)'
-                  : `MCP · ${agentMode.provider.toUpperCase()}`
-                : 'MCP STREAMABLE HTTP'}
-            </div>
-          </div>
+    <div className="au-workspace-bg flex h-screen flex-col overflow-hidden text-white">
+      {/* Subtle Top Editorial Navbar */}
+      <header className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-white/10 bg-black/15 px-3 py-2.5 backdrop-blur-xl lg:px-5">
+        {/* Left: Floating pill nav */}
+        <nav className="au-glass inline-flex w-fit items-center gap-0.5 rounded-full p-1">
+          {(
+            [
+              { id: 'chat', label: 'Chat', icon: Bot },
+              { id: 'explore', label: 'Explore', icon: Compass },
+              {
+                id: 'orders',
+                label: orders.length ? `Orders (${orders.length})` : 'Orders',
+                icon: Package,
+              },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium tracking-wide transition ${
+                  active
+                    ? 'bg-white text-[#0b2d09] shadow-sm'
+                    : 'text-white/75 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
 
-          <nav className="ml-1 flex items-center gap-1.5">
-            {(
-              [
-                { id: 'chat', label: 'Genie', icon: Bot },
-                { id: 'explore', label: 'Menu', icon: Compass },
-                { id: 'orders', label: `Orders${orders.length ? ` [${orders.length}]` : ''}`, icon: Package },
-              ] as const
-            ).map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTab(item.id)}
-                  className={`nb-btn inline-flex items-center gap-1.5 px-3 py-1.5 font-display text-xs font-bold uppercase ${
-                    active ? 'bg-[#111111] text-[#FFE14D]' : 'bg-white text-[#111111] hover:bg-[#FFE14D]'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
+        {/* Center: Serif italic wordmark */}
+        <div className="flex flex-col items-center">
+          <span className="font-wordmark text-2xl leading-none text-white sm:text-[26px]">
+            Twiggy
+          </span>
+          <span className="mt-0.5 hidden font-mono text-[9px] uppercase tracking-[0.16em] text-white/45 sm:block">
+            {agentMode
+              ? agentMode.provider === 'deterministic'
+                ? 'MCP Local · $0'
+                : `MCP · ${agentMode.provider}`
+              : 'MCP Streamable HTTP'}
+          </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        {/* Right: Profile & utility pills */}
+        <div className="flex items-center justify-end gap-1.5">
           <button
             type="button"
             onClick={() => setProfileOpen(true)}
-            className="nb-btn hidden md:inline-flex items-center gap-1.5 bg-[#B8F255] px-3 py-1.5 font-mono text-[11px] font-bold uppercase text-[#111111]"
+            className="au-pill-ghost hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] text-white/90"
             title="Edit safety profile & copy MCP Bearer token"
           >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>{user.diet}</span>
-            <span>·</span>
+            <ShieldCheck className="h-3.5 w-3.5 text-[#D6F85A]" />
+            <span className="capitalize">{user.diet}</span>
+            <span className="text-white/35">·</span>
             <span>{user.city}</span>
             {user.allergens.length > 0 && (
-              <span className="border border-[#111111] bg-[#FF3B5C] px-1 text-[10px] text-white">
-                NO {user.allergens.join(', ')}
-              </span>
+              <span
+                className="ml-0.5 h-1.5 w-1.5 rounded-full bg-rose-400"
+                title={`Blocking: ${user.allergens.join(', ')}`}
+              />
             )}
           </button>
 
           <button
             type="button"
             onClick={() => setProfileOpen(true)}
-            className="nb-btn bg-[#5CE1FF] p-2 text-[#111111]"
+            className="au-glass-subtle flex h-8 w-8 items-center justify-center rounded-full text-white/80 transition hover:bg-white/15 hover:text-white"
             title="Profile & MCP Key"
+            aria-label="Profile & MCP Key"
           >
-            <Settings2 className="h-4 w-4" />
+            <Settings2 className="h-3.5 w-3.5" />
           </button>
 
           <button
             type="button"
             onClick={() => setMobileCartOpen(true)}
-            className="nb-btn relative lg:hidden bg-[#FFE14D] p-2 text-[#111111]"
-            aria-label="Open order ticket"
+            className="au-glass-subtle relative flex h-8 w-8 items-center justify-center rounded-full text-white/85 transition hover:bg-white/15 lg:hidden"
+            aria-label="Open order bag"
           >
-            <ShoppingBag className="h-4 w-4" />
+            <ShoppingBag className="h-3.5 w-3.5" />
             {cart && cart.item_count > 0 && (
-              <span className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center border-2 border-[#111111] bg-[#FF5C1A] font-mono text-[10px] font-bold text-white">
+              <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#D6F85A] font-mono text-[9px] font-bold text-[#0b2d09]">
                 {cart.item_count}
               </span>
             )}
@@ -507,76 +512,78 @@ function MainWorkspace() {
           <button
             type="button"
             onClick={handleLogout}
-            className="nb-btn bg-white p-2 text-[#111111] hover:bg-[#FF3B5C] hover:text-white"
+            className="au-glass-subtle flex h-8 w-8 items-center justify-center rounded-full text-white/70 transition hover:border-rose-300/40 hover:bg-rose-500/20 hover:text-rose-100"
             title="Log out"
+            aria-label="Log out"
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-3.5 w-3.5" />
           </button>
         </div>
       </header>
 
       {/* Main Split Workspace */}
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        <main className="flex flex-1 flex-col min-w-0 overflow-hidden">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
           {tab === 'chat' && (
             <>
-              {/* Live SSE order banner pushed directly into chat (G3) */}
+              {/* Live SSE order banner tucked gently into chat */}
               {activeOrder && (
-                <div className="shrink-0 border-b-[3px] border-[#111111] bg-[#FFE14D]/55 px-4 py-2.5 lg:px-6">
-                  <OrderTracker order={activeOrder} onCancel={handleCancelOrder} compact />
+                <div className="shrink-0 border-b border-white/10 bg-black/15 px-4 py-2.5 backdrop-blur-md lg:px-8">
+                  <div className="mx-auto max-w-3xl">
+                    <OrderTracker order={activeOrder} onCancel={handleCancelOrder} compact />
+                  </div>
                 </div>
               )}
 
               {/* Message Feed */}
-              <div className="flex-1 overflow-y-auto px-4 py-5 lg:px-8">
+              <div className="flex-1 overflow-y-auto px-4 py-6 lg:px-8">
                 <div className="mx-auto max-w-3xl space-y-5">
                   {messages.length === 0 && (
-                    <div className="pt-2">
-                      <div className="nb-card-lg bg-white p-6">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="nb-stamp inline-flex items-center gap-1.5 bg-[#FF5C1A] px-2.5 py-1 text-[11px] text-white">
-                            <Sparkles className="h-3.5 w-3.5" />
-                            {prefs?.time_of_day.slot || 'Ready'} · {user.city}
+                    <div className="py-4 sm:py-8">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="inline-flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.16em] text-white/75">
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#D6F85A]" />
+                          {prefs?.time_of_day.slot || 'Ready'} · {user.city}
+                        </span>
+
+                        {weather && (
+                          <span className="au-badge-soft inline-flex items-center gap-1.5 px-2.5 py-0.5 font-mono text-[10px] tracking-wide text-white/85">
+                            {weather.is_rainy ? (
+                              <CloudRain className="h-3 w-3 text-[#D6F85A]" />
+                            ) : (
+                              <CloudSun className="h-3 w-3 text-[#D6F85A]" />
+                            )}
+                            {weather.temp_c}°C · {weather.condition}
                           </span>
-
-                          {weather && (
-                            <span className="nb-stamp inline-flex items-center gap-1.5 bg-[#5CE1FF] px-2.5 py-1 text-[11px] text-[#111111]">
-                              {weather.is_rainy ? (
-                                <CloudRain className="h-3.5 w-3.5" />
-                              ) : (
-                                <CloudSun className="h-3.5 w-3.5" />
-                              )}
-                              {weather.temp_c}°C · {weather.condition}
-                            </span>
-                          )}
-                        </div>
-
-                        <h1 className="mt-4 font-display text-3xl font-bold uppercase leading-tight text-[#111111]">
-                          {prefs?.time_of_day.greeting || 'Hey'} {user.name.split(' ')[0]},
-                          <br />
-                          <span className="inline-block bg-[#FFE14D] px-1.5 border-2 border-[#111111] mt-1">
-                            what are we ordering?
-                          </span>
-                        </h1>
-
-                        <p className="mt-3 text-xs font-semibold leading-relaxed text-neutral-700">
-                          {weather?.mood_tip ||
-                            `Enforcing ${user.diet} diet${user.allergens.length > 0 ? ` & blocking ${user.allergens.join(', ')}` : ''} inside /mcp. Try English, Hinglish, or voice!`}
-                        </p>
+                        )}
                       </div>
 
-                      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                      <h1 className="mt-4 text-3xl font-normal tracking-[-0.035em] text-white sm:text-[42px] sm:leading-[1.08]">
+                        {prefs?.time_of_day.greeting || 'Good evening'},{' '}
+                        <span className="font-wordmark text-[1.12em] font-normal text-[#f2f8ec]">
+                          {firstName}
+                        </span>
+                      </h1>
+
+                      <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/65">
+                        {weather?.mood_tip ||
+                          `Enforcing ${user.diet} diet${user.allergens.length > 0 ? ` and blocking ${user.allergens.join(', ')}` : ''} inside /mcp. Try English, Hinglish, or voice.`}
+                      </p>
+
+                      <div className="au-hairline my-6 border-t" />
+
+                      <div className="grid gap-3 sm:grid-cols-2">
                         {quickPrompts.map((p, i) => (
                           <button
                             key={p}
                             type="button"
                             onClick={() => sendMessage(p)}
-                            className={`nb-btn flex items-start gap-3 p-3.5 text-left ${promptBgColors[i % promptBgColors.length]}`}
+                            className="au-glass-card group flex items-start gap-3.5 rounded-2xl p-4 text-left"
                           >
-                            <span className="nb-stamp shrink-0 bg-[#111111] px-1.5 py-0.5 text-[10px] text-[#FFE14D]">
+                            <span className="mt-0.5 shrink-0 font-mono text-[10px] font-semibold tracking-wider text-[#D6F85A]">
                               0{i + 1}
                             </span>
-                            <span className="text-xs font-bold leading-snug text-[#111111]">
+                            <span className="text-[13px] leading-snug text-white/88 transition group-hover:text-white">
                               &ldquo;{p}&rdquo;
                             </span>
                           </button>
@@ -593,10 +600,10 @@ function MainWorkspace() {
                       }`}
                     >
                       <div
-                        className={`max-w-[92%] sm:max-w-[82%] px-4 py-3 ${
+                        className={`max-w-[92%] sm:max-w-[82%] ${
                           msg.role === 'user'
-                            ? 'border-2 border-[#111111] bg-[#111111] text-white shadow-[4px_4px_0_#FF5C1A] text-sm font-semibold'
-                            : 'nb-card bg-white text-[#111111]'
+                            ? 'rounded-3xl rounded-br-md bg-white px-4 py-2.5 text-sm font-medium text-[#0b2d09] shadow-[0_8px_28px_rgba(0,0,0,0.22)]'
+                            : 'au-glass rounded-3xl rounded-bl-md px-5 py-4 text-white'
                         }`}
                       >
                         {msg.role === 'user' ? (
@@ -604,29 +611,31 @@ function MainWorkspace() {
                         ) : msg.content ? (
                           <MarkdownLite content={msg.content} />
                         ) : (
-                          <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase text-[#111111]">
-                            <span className="inline-block h-2.5 w-2.5 animate-pulse border border-[#111111] bg-[#FF5C1A]" />
+                          <div className="flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-wider text-white/75">
+                            <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-[#D6F85A]" />
                             Calling Twiggy /mcp tools...
                           </div>
                         )}
 
                         {msg.role === 'assistant' && msg.meta?.latency_ms !== undefined && (
-                          <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t-2 border-dashed border-[#111111]/25 pt-1.5 font-mono text-[10px] font-bold uppercase text-neutral-600">
-                            <span>{msg.meta.latency_ms}ms</span>
+                          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/10 pt-2 font-mono text-[10px] uppercase tracking-wider text-white/50">
+                            <span className="tabular-nums">{msg.meta.latency_ms}ms</span>
                             {msg.meta.provider && <span>· {msg.meta.provider}</span>}
                             {msg.meta.cost_usd ? (
-                              <span>· \${msg.meta.cost_usd.toFixed(5)}</span>
+                              <span className="tabular-nums">
+                                · ${msg.meta.cost_usd.toFixed(5)}
+                              </span>
                             ) : (
-                              <span className="bg-[#B8F255] border border-[#111111] px-1 text-[#111111]">
+                              <span className="au-badge-lime px-1.5 py-0.5 text-[9px] leading-none">
                                 $0
                               </span>
                             )}
                             {msg.meta.fallback_used && (
                               <span
-                                className="border border-[#111111] bg-[#FFE14D] px-1 text-[#111111]"
+                                className="rounded-full border border-amber-300/35 bg-amber-400/15 px-1.5 py-0.5 text-[9px] font-semibold leading-none text-amber-200"
                                 title={msg.meta.fallback_reason || 'LLM fallback used'}
                               >
-                                FALLBACK
+                                Fallback
                               </span>
                             )}
                           </div>
@@ -644,25 +653,26 @@ function MainWorkspace() {
                 </div>
               </div>
 
-              {/* Neo-Brutalist Composer */}
-              <div className="shrink-0 border-t-[3px] border-[#111111] bg-[#FFE14D] px-3 py-3 lg:px-8">
+              {/* Floating Frosted Pill Composer */}
+              <div className="shrink-0 px-3 pb-4 pt-2 lg:px-8">
                 <div className="mx-auto max-w-3xl">
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
                       sendMessage();
                     }}
-                    className="flex items-center gap-2"
+                    className="au-glass flex items-center gap-1.5 rounded-full p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.28)]"
                   >
                     <button
                       type="button"
                       onClick={toggleVoiceInput}
-                      className={`nb-btn shrink-0 p-2.5 ${
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
                         listening
-                          ? 'bg-[#FF3B5C] text-white animate-pulse'
-                          : 'bg-white text-[#111111]'
+                          ? 'animate-pulse bg-rose-500/90 text-white'
+                          : 'text-white/75 hover:bg-white/12 hover:text-white'
                       }`}
                       title="Voice ordering (Speech-to-Text)"
+                      aria-label="Voice ordering"
                     >
                       {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
                     </button>
@@ -670,17 +680,20 @@ function MainWorkspace() {
                     <input
                       value={input}
                       onChange={(e) => setInput(e.target.value)}
-                      placeholder='Try "spicy veg under ₹300 in 30 min", "make it two", or "haan confirm"...'
-                      className="nb-input flex-1 px-3.5 py-2.5 text-sm font-semibold placeholder:text-neutral-500"
+                      placeholder='Ask for "spicy veg under ₹300 in 30 min" or "haan confirm"...'
+                      className="flex-1 bg-transparent px-2 py-1.5 text-sm text-white placeholder:text-white/42 focus:outline-none"
                     />
 
                     <button
                       type="button"
                       onClick={() => setSpeakReplies((v) => !v)}
-                      className={`nb-btn hidden sm:inline-flex shrink-0 p-2.5 ${
-                        speakReplies ? 'bg-[#B8F255] text-[#111111]' : 'bg-white text-[#111111]'
+                      className={`hidden h-9 w-9 shrink-0 items-center justify-center rounded-full transition sm:flex ${
+                        speakReplies
+                          ? 'bg-[#D6F85A]/20 text-[#D6F85A]'
+                          : 'text-white/60 hover:bg-white/12 hover:text-white'
                       }`}
                       title="Toggle spoken replies (Text-to-Speech)"
+                      aria-label="Toggle spoken replies"
                     >
                       {speakReplies ? (
                         <Volume2 className="h-4 w-4" />
@@ -693,20 +706,21 @@ function MainWorkspace() {
                       <button
                         type="button"
                         onClick={handleClearChat}
-                        className="nb-btn hidden sm:inline-flex shrink-0 bg-white p-2.5 text-[#111111]"
+                        className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/60 transition hover:bg-white/12 hover:text-white sm:flex"
                         title="New conversation"
+                        aria-label="New conversation"
                       >
-                        <RotateCcw className="h-4 w-4" />
+                        <RotateCcw className="h-3.5 w-3.5" />
                       </button>
                     )}
 
                     <button
                       type="submit"
                       disabled={sending || !input.trim()}
-                      className="nb-btn shrink-0 inline-flex items-center gap-1.5 bg-[#111111] px-4 py-2.5 font-display text-xs font-bold uppercase text-[#FFE14D]"
+                      className="au-pill-primary inline-flex h-9 shrink-0 items-center gap-1.5 px-4 text-xs"
                     >
-                      <Send className="h-4 w-4" />
                       <span className="hidden sm:inline">Send</span>
+                      <Send className="h-3.5 w-3.5" />
                     </button>
                   </form>
                 </div>
@@ -726,23 +740,29 @@ function MainWorkspace() {
           )}
 
           {tab === 'orders' && (
-            <div className="flex-1 overflow-y-auto p-4 lg:p-6">
+            <div className="flex-1 overflow-y-auto px-4 py-6 lg:px-8">
               <div className="mx-auto max-w-3xl space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-display text-xl font-bold uppercase text-[#111111]">
-                    Live Orders (SSE Stream)
-                  </h2>
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <span className="inline-flex items-center gap-2 text-[10px] font-medium uppercase tracking-[0.16em] text-white/60">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#D6F85A]" />
+                      Real-time SSE stream
+                    </span>
+                    <h2 className="mt-1 text-2xl font-normal tracking-[-0.03em] text-white">
+                      Live Orders
+                    </h2>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setProfileOpen(true)}
-                    className="nb-btn bg-[#5CE1FF] px-3 py-1.5 font-mono text-[11px] font-bold uppercase text-[#111111]"
+                    className="au-pill-ghost px-4 py-1.5 text-xs"
                   >
-                    MCP Config &amp; Token
+                    MCP Key &amp; Config
                   </button>
                 </div>
                 {orders.length === 0 ? (
-                  <div className="nb-card bg-white p-10 text-center font-mono text-xs font-bold uppercase text-neutral-600">
-                    No orders yet. Ask Genie to build your first meal!
+                  <div className="au-glass rounded-3xl p-12 text-center text-sm text-white/55">
+                    No orders yet. Ask Twiggy to craft your first meal.
                   </div>
                 ) : (
                   orders.map((order) => (
@@ -759,7 +779,7 @@ function MainWorkspace() {
         </main>
 
         {/* Desktop Right Cart Panel */}
-        <div className="hidden lg:block w-[340px] shrink-0">
+        <div className="hidden w-[348px] shrink-0 lg:block">
           <CartPanel
             cart={cart}
             preview={preview}
@@ -776,12 +796,13 @@ function MainWorkspace() {
 
       {/* Mobile Cart Drawer */}
       {mobileCartOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/55 lg:hidden">
-          <div className="relative h-full w-full max-w-sm bg-[#FFF8EB]">
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm lg:hidden">
+          <div className="relative h-full w-full max-w-sm bg-[#0C2F0A]/95 backdrop-blur-xl">
             <button
               type="button"
               onClick={() => setMobileCartOpen(false)}
-              className="nb-btn absolute right-3 top-3 z-10 bg-white p-1.5 text-[#111111]"
+              className="au-glass-subtle absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full text-white/80 hover:bg-white/15"
+              aria-label="Close bag"
             >
               <X className="h-4 w-4" />
             </button>
@@ -814,10 +835,17 @@ function MainWorkspace() {
 
       {toast && (
         <div
-          className={`fixed bottom-5 left-1/2 z-50 -translate-x-1/2 border-2 border-[#111111] px-4 py-2.5 font-mono text-xs font-bold uppercase shadow-[4px_4px_0_#111111] ${
-            toast.tone === 'err' ? 'bg-[#FF3B5C] text-white' : 'bg-[#B8F255] text-[#111111]'
+          className={`fixed bottom-5 left-1/2 z-50 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium shadow-[0_14px_38px_rgba(0,0,0,0.38)] backdrop-blur-xl ${
+            toast.tone === 'err'
+              ? 'border-rose-300/35 bg-rose-950/85 text-rose-100'
+              : 'border-white/20 bg-[#0b2a09]/90 text-white'
           }`}
         >
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              toast.tone === 'err' ? 'bg-rose-400' : 'bg-[#D6F85A]'
+            }`}
+          />
           {toast.msg}
         </div>
       )}

@@ -65,37 +65,46 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
-      <div className="nb-card-lg max-h-[92vh] w-full max-w-xl overflow-y-auto bg-[#FFF8EB]">
-        <div className="flex items-center justify-between border-b-[3px] border-[#111111] bg-[#FFE14D] px-5 py-3.5">
-          <h3 className="font-display text-base font-bold uppercase text-[#111111]">
-            Safety Profile &amp; MCP Credentials
-          </h3>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-md">
+      <div className="au-glass-strong max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-[28px] p-6 sm:p-7">
+        <div className="flex items-center justify-between border-b border-white/12 pb-4">
+          <div>
+            <h3 className="text-lg font-medium tracking-[-0.02em] text-white">
+              Safety Profile &amp; MCP Key
+            </h3>
+            <p className="mt-0.5 text-xs text-white/55">
+              Changes take effect immediately inside every /mcp tool call.
+            </p>
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="nb-btn bg-white p-1 text-[#111111] hover:bg-[#FF3B5C] hover:text-white"
+            className="rounded-full p-2 text-white/65 transition hover:bg-white/10 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSave} className="space-y-4 p-5">
+        <form onSubmit={handleSave} className="mt-5 space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block font-mono text-[11px] font-bold uppercase">Name</label>
+              <label className="mb-1.5 block text-[11px] uppercase tracking-[0.1em] text-white/60">
+                Name
+              </label>
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="nb-input w-full px-3 py-2 text-sm font-medium"
+                className="au-input w-full rounded-xl px-3.5 py-2.5 text-sm"
               />
             </div>
             <div>
-              <label className="mb-1 block font-mono text-[11px] font-bold uppercase">City</label>
+              <label className="mb-1.5 block text-[11px] uppercase tracking-[0.1em] text-white/60">
+                City
+              </label>
               <select
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
-                className="nb-input w-full px-3 py-2 text-sm font-medium"
+                className="au-input w-full rounded-xl px-3 py-2.5 text-sm"
               >
                 {CITIES.map((c) => (
                   <option key={c}>{c}</option>
@@ -105,25 +114,25 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
           </div>
 
           <div>
-            <label className="mb-1 block font-mono text-[11px] font-bold uppercase">
+            <label className="mb-1.5 block text-[11px] uppercase tracking-[0.1em] text-white/60">
               Delivery Address
             </label>
             <input
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              className="nb-input w-full px-3 py-2 text-sm font-medium"
+              className="au-input w-full rounded-xl px-3.5 py-2.5 text-sm"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block font-mono text-[11px] font-bold uppercase">
+              <label className="mb-1.5 block text-[11px] uppercase tracking-[0.1em] text-white/60">
                 Diet Rule
               </label>
               <select
                 value={diet}
                 onChange={(e) => setDiet(e.target.value as Diet)}
-                className="nb-input w-full px-3 py-2 text-sm font-medium"
+                className="au-input w-full rounded-xl px-3 py-2.5 text-sm"
               >
                 <option value="veg">Vegetarian</option>
                 <option value="jain">Jain</option>
@@ -132,7 +141,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
               </select>
             </div>
             <div>
-              <label className="mb-1 block font-mono text-[11px] font-bold uppercase">
+              <label className="mb-1.5 block text-[11px] uppercase tracking-[0.1em] text-white/60">
                 Default Budget (₹)
               </label>
               <input
@@ -141,14 +150,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
                 max={20000}
                 value={budget}
                 onChange={(e) => setBudget(Number(e.target.value))}
-                className="nb-input w-full px-3 py-2 font-mono text-sm font-bold"
+                className="au-input w-full rounded-xl px-3.5 py-2.5 font-mono text-sm tabular-nums"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1.5 block font-mono text-[11px] font-bold uppercase">
-              Allergens (Hard-Blocked in Code)
+            <label className="mb-2 block text-[11px] uppercase tracking-[0.1em] text-white/60">
+              Allergens (hard-blocked in code)
             </label>
             <div className="flex flex-wrap gap-1.5">
               {ALLERGEN_OPTIONS.map((a) => {
@@ -158,10 +167,10 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
                     key={a}
                     type="button"
                     onClick={() => toggleAllergen(a)}
-                    className={`border-2 border-[#111111] px-2.5 py-1 font-mono text-[11px] font-bold uppercase transition-colors ${
+                    className={`rounded-full px-3 py-1 text-[11px] capitalize transition ${
                       active
-                        ? 'bg-[#FF3B5C] text-white shadow-[2px_2px_0_#111111]'
-                        : 'bg-white text-[#111111] hover:bg-[#FFE14D]'
+                        ? 'border border-rose-300/50 bg-rose-400/20 text-rose-100'
+                        : 'border border-white/15 bg-white/6 text-white/75 hover:bg-white/12'
                     }`}
                   >
                     {a.replace('_', ' ')}
@@ -171,17 +180,17 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
             </div>
           </div>
 
-          <div className="border-2 border-[#111111] bg-[#111111] shadow-[4px_4px_0_#111111]">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#111111] bg-[#5CE1FF] px-3 py-2">
-              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase text-[#111111]">
-                <Terminal className="h-3.5 w-3.5" />
-                Connect Claude / Cursor / MCP Inspector
+          <div className="overflow-hidden rounded-2xl border border-white/12 bg-black/35">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3.5 py-2.5">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-white/80">
+                <Terminal className="h-3.5 w-3.5 text-[#D6F85A]" />
+                Claude / Cursor / MCP Inspector
               </span>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={copyCurl}
-                  className="nb-btn inline-flex items-center gap-1 bg-white px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#111111]"
+                  className="au-pill-ghost inline-flex items-center gap-1 px-2.5 py-1 font-mono text-[10px]"
                 >
                   {copied === 'curl' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                   {copied === 'curl' ? 'Copied' : 'Eval cURL'}
@@ -189,14 +198,14 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
                 <button
                   type="button"
                   onClick={copyMcp}
-                  className="nb-btn inline-flex items-center gap-1 bg-[#FFE14D] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#111111]"
+                  className="au-pill-primary inline-flex items-center gap-1 px-2.5 py-1 font-mono text-[10px]"
                 >
                   {copied === 'mcp' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                   {copied === 'mcp' ? 'Copied' : 'Copy JSON'}
                 </button>
               </div>
             </div>
-            <pre className="overflow-x-auto p-3 font-mono text-[11px] text-[#B8F255]">
+            <pre className="overflow-x-auto p-3.5 font-mono text-[11px] text-[#D6F85A]/90">
 {`{
   "mcpServers": {
     "twiggy": {
@@ -210,20 +219,20 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ user, onClose, onUpd
             </pre>
           </div>
 
-          <div className="flex justify-end gap-2 pt-1">
+          <div className="flex justify-end gap-2.5 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="nb-btn bg-white px-4 py-2 font-mono text-xs font-bold uppercase text-[#111111]"
+              className="au-pill-ghost px-5 py-2.5 text-xs"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="nb-btn bg-[#FF5C1A] px-5 py-2 font-display text-xs font-bold uppercase text-white"
+              className="au-pill-primary px-6 py-2.5 text-xs"
             >
-              {saving ? 'Saving...' : 'Save Rules ✓'}
+              {saving ? 'Saving...' : 'Save Changes'}
             </button>
           </div>
         </form>

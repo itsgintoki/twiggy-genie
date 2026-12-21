@@ -1,132 +1,222 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Instrument Serif", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 :root {
-  color-scheme: light;
-  --nb-ink: #111111;
-  --nb-cream: #fff8eb;
-  --nb-paper: #ffffff;
-  --nb-orange: #ff5c1a;
-  --nb-lime: #b8f255;
-  --nb-yellow: #ffe14d;
-  --nb-coral: #ff3b5c;
-  --nb-cyan: #5ce1ff;
+  color-scheme: dark;
+  --tw-forest-950: #092107;
+  --tw-forest-900: #0c2f0a;
+  --tw-forest-800: #13460f;
+  --tw-forest-700: #1d6412;
+  --tw-forest-600: #2a7e15;
+  --tw-lime: #d6f85a;
+  --tw-sage: #b9cfb3;
+  --tw-glass: rgba(255, 255, 255, 0.08);
+  --tw-glass-hover: rgba(255, 255, 255, 0.13);
+  --tw-border: rgba(255, 255, 255, 0.15);
+  --tw-border-strong: rgba(255, 255, 255, 0.28);
 }
 
+html,
 body {
   font-family: var(--font-sans);
-  background-color: var(--nb-cream);
-  color: var(--nb-ink);
-  background-image: radial-gradient(rgba(17, 17, 17, 0.11) 1px, transparent 1px);
-  background-size: 20px 20px;
+  background-color: var(--tw-forest-900);
+  color: #ffffff;
+  min-height: 100%;
 }
 
-h1, h2, h3, .font-display {
-  font-family: var(--font-display);
-  letter-spacing: -0.025em;
+/* Editorial deep forest canvas with subtle fluted light columns & grain */
+.au-canvas {
+  background:
+    radial-gradient(ellipse 80% 70% at 72% 28%, rgba(56, 152, 24, 0.42) 0%, transparent 62%),
+    radial-gradient(ellipse 65% 60% at 15% 88%, rgba(44, 134, 18, 0.45) 0%, transparent 60%),
+    linear-gradient(125deg, #0b2d09 0%, #14490f 46%, #1f6713 78%, #0d330a 100%);
+  position: relative;
 }
 
-.font-mono {
-  font-family: var(--font-mono);
+.au-fluted {
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.025) 48%,
+    rgba(255, 255, 255, 0.055) 50%,
+    rgba(0, 0, 0, 0.06) 51%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  background-size: 180px 100%;
 }
 
-/* Neo-brutalist tactile surfaces */
-.nb-card {
-  border: 2px solid #111111;
-  box-shadow: 4px 4px 0 #111111;
+.au-workspace-bg {
+  background:
+    radial-gradient(ellipse 70% 55% at 80% 10%, rgba(48, 132, 20, 0.28) 0%, transparent 60%),
+    radial-gradient(ellipse 55% 50% at 10% 90%, rgba(36, 108, 16, 0.25) 0%, transparent 55%),
+    linear-gradient(160deg, #0a2508 0%, #0e340b 52%, #0a2609 100%);
+}
+
+.font-wordmark {
+  font-family: var(--font-serif);
+  font-style: italic;
+  letter-spacing: -0.02em;
+}
+
+/* Frosted botanical glass surfaces */
+.au-glass {
+  background: rgba(255, 255, 255, 0.075);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.au-glass-subtle {
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.au-glass-strong {
+  background: rgba(11, 37, 9, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.38);
+}
+
+.au-glass-card {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.au-glass-card:hover {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+/* Crisp pill buttons */
+.au-pill-primary {
   background-color: #ffffff;
+  color: #0b2d09;
+  border-radius: 9999px;
+  font-weight: 600;
+  transition: transform 0.18s ease, background-color 0.18s ease, opacity 0.18s ease;
 }
 
-.nb-card-lg {
-  border: 3px solid #111111;
-  box-shadow: 6px 6px 0 #111111;
-  background-color: #ffffff;
+.au-pill-primary:hover:not(:disabled) {
+  background-color: #f3f7ef;
+  transform: translateY(-1px);
 }
 
-.nb-card-sm {
-  border: 2px solid #111111;
-  box-shadow: 2px 2px 0 #111111;
+.au-pill-primary:active:not(:disabled) {
+  transform: translateY(0);
 }
 
-.nb-btn {
-  border: 2px solid #111111;
-  box-shadow: 3px 3px 0 #111111;
-  transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.12s ease;
-}
-
-.nb-btn:hover:not(:disabled) {
-  transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 #111111;
-}
-
-.nb-btn:active:not(:disabled) {
-  transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0 #111111;
-}
-
-.nb-btn:disabled {
-  opacity: 0.48;
+.au-pill-primary:disabled {
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
-.nb-input {
-  border: 2px solid #111111;
-  background-color: #ffffff;
-  transition: box-shadow 0.1s ease, background-color 0.1s ease;
+.au-pill-ghost {
+  background-color: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  border-radius: 9999px;
+  font-weight: 500;
+  backdrop-filter: blur(12px);
+  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
 }
 
-.nb-input:focus {
+.au-pill-ghost:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.46);
+  transform: translateY(-1px);
+}
+
+.au-pill-ghost:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Inputs */
+.au-input {
+  background: rgba(255, 255, 255, 0.075);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.au-input::placeholder {
+  color: rgba(255, 255, 255, 0.44);
+}
+
+.au-input:focus {
   outline: none;
-  box-shadow: 3px 3px 0 #111111;
-  background-color: #fffdf5;
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.42);
+  box-shadow: 0 0 0 3px rgba(214, 248, 90, 0.14);
 }
 
-.nb-stamp {
-  border: 2px solid #111111;
-  font-family: var(--font-mono);
+select.au-input option {
+  background-color: #0e320b;
+  color: #ffffff;
+}
+
+/* Micro badges */
+.au-badge-lime {
+  background-color: #d6f85a;
+  color: #0b2d09;
+  border-radius: 9999px;
   font-weight: 700;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
-/* Marquee ticker */
-@keyframes nb-marquee {
-  0% { transform: translateX(0); }
-  100% { transform: translateX(-50%); }
+.au-badge-danger {
+  background-color: rgba(255, 92, 108, 0.18);
+  border: 1px solid rgba(255, 130, 142, 0.38);
+  color: #ffd5da;
+  border-radius: 9999px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
-.nb-marquee-track {
-  display: flex;
-  width: max-content;
-  animation: nb-marquee 30s linear infinite;
+.au-badge-soft {
+  background-color: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.9);
+  border-radius: 9999px;
+  font-weight: 500;
 }
 
-.nb-marquee-track:hover {
-  animation-play-state: paused;
+/* Delicate divider */
+.au-hairline {
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
-/* Receipt dashed perforation */
-.nb-receipt-dash {
-  border-top: 2px dashed #111111;
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
-/* Crisp scrollbars */
+/* Minimalist scrollbars */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #fff8eb;
-  border-left: 1px solid rgba(17, 17, 17, 0.12);
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #111111;
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #ff5c1a;
+  background: rgba(214, 248, 90, 0.5);
 }

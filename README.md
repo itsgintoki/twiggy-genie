@@ -201,7 +201,7 @@ Run `npm run eval` to reproduce against `data/twiggy_genie_v1/intents.json` (sav
 | **Bonus** | Hinglish & Voice Ordering | Done | Hinglish intent understanding + browser Web Speech API STT & TTS toggle |
 | **Bonus** | Shareable Group Orders | Done | `/group/:code` links with host safety filtering on import |
 | **Bonus** | Weather + Time-of-Day Context | Done | Free keyless Open-Meteo API (15-min cache, offline fallback) + IST meal-period chips |
-| **UI** | Neo-Brutalist Web Redesign | Done | Space Grotesk + JetBrains Mono, bold borders, tactile press buttons, receipt-ticket cart |
+| **UI** | Botanical Editorial Glass UI | Done | Deep forest-green fluted canvas, `Instrument Serif` + `Plus Jakarta Sans` + `JetBrains Mono`, frosted glass pills, hero studio visuals |
 | **Future** | Full Async Postgres Cutover | Planned | Switch runtime repository queries from SQLite WAL to `pg` pool + live multi-provider LLM eval matrix |
 
 ---
@@ -216,13 +216,13 @@ This project was built with AI coding assistance (pair-programming workflow) und
 | Guardrails & tests | Wrote `commerce.ts` checks, `detectAndSanitizeInjection()`, and expanded 20-test Vitest suite | Audited all 8 injected restaurants, lifecycle transitions, post-preview profile mutations, address-override defense, and `eval/token` coercion |
 | Eval debugging | Generated 40-intent harness (`evals/run_eval.ts`) | Caught that intents #9/#16/#23/#30/#37 (`"jain food, gluten free"`) falsely refused due to prefix-only negation regex; fixed suffix negation (`<allergen>-?free`) and compound query relaxation (`paneer biryani` → `paneer`) |
 | Vercel AI SDK & Supabase layer | Refactored `src/agent/llm.ts` onto Vercel AI SDK (`ai` v4) + added `supabase/schema.sql`, `src/db/supabase.ts`, `src/db/seed_postgres.ts` | Verified peer deps with `@modelcontextprotocol/sdk` & Zod, built cleanly, passed 20/20 tests & 40/40 evals |
-| Neo-Brutalist UI redesign | Rebuilt Tailwind styles & React components (`AuthScreen`, `App`, `CartPanel`, `ToolTrace`, `OrderTracker`, `ExploreView`, `ProfileModal`, `GroupOrderPage`) | Type-checked with `tsc -p tsconfig.web.json --noEmit` and verified production Vite bundle build |
+| Botanical Editorial UI redesign | Replaced brutalist theme with deep forest-green editorial glass UI across all components (`AuthScreen`, `App`, `CartPanel`, `ToolTrace`, `OrderTracker`, `ExploreView`, `ProfileModal`, `GroupOrderPage`) and generated studio hero assets | Type-checked with `tsc -p tsconfig.web.json --noEmit`, verified zero leftover brutalist styles, and verified production Vite bundle build |
 
 ---
 
 ## What You Built (3-Line Submission Summary)
 
-> Twiggy Genie orders from 120 restaurants and 3,000 dishes across 6 cities via a Neo-Brutalist React agent, Express API, and remote MCP server (`/mcp`) with live tracking, group orders, and weather tips. Built with Node, TypeScript, Vercel AI SDK, and SQLite WAL (+ Supabase/Postgres schema, RLS & seeder); Genie calls `/mcp` using free LLMs (Groq, Gemini, OpenRouter `:free`) with deterministic fallback and code-level diet, allergen, injection, and single-use `confirmation_id` guardrails (20/20 tests, 40/40 evals). Next: async Postgres cutover, pgvector search, and live LLM evals.
+> Twiggy Genie orders from 120 restaurants and 3,000 dishes across 6 cities via an editorial React agent, Express API, and remote MCP server (`/mcp`) with live tracking, group orders, and weather tips. Built with Node, TypeScript, Vercel AI SDK, and SQLite WAL (+ Supabase/Postgres schema, RLS & seeder); Genie calls `/mcp` using free LLMs (Groq, Gemini, OpenRouter `:free`) with deterministic fallback and code-level diet, allergen, injection, and single-use `confirmation_id` guardrails (20/20 tests, 40/40 evals). Next: async Postgres cutover, pgvector search, and live LLM evals.
 
 ---
 
