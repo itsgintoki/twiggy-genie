@@ -46,6 +46,7 @@ const ALLERGEN_ALIASES: Record<string, string> = {
   peanuts: 'peanut',
   groundnut: 'peanut',
   groundnuts: 'peanut',
+  moongfali: 'peanut',
   tree_nut: 'tree_nut',
   treenut: 'tree_nut',
   'tree nut': 'tree_nut',
@@ -54,28 +55,59 @@ const ALLERGEN_ALIASES: Record<string, string> = {
   nuts: 'tree_nut',
   nut: 'tree_nut',
   almond: 'tree_nut',
+  almonds: 'tree_nut',
+  badam: 'tree_nut',
   cashew: 'tree_nut',
+  cashews: 'tree_nut',
+  kaju: 'tree_nut',
   walnut: 'tree_nut',
+  walnuts: 'tree_nut',
+  pistachio: 'tree_nut',
+  pista: 'tree_nut',
+  hazelnut: 'tree_nut',
   shellfish: 'shellfish',
   prawn: 'shellfish',
   prawns: 'shellfish',
+  jhinga: 'shellfish',
   shrimp: 'shellfish',
   crab: 'shellfish',
   lobster: 'shellfish',
+  squid: 'shellfish',
+  calamari: 'shellfish',
+  mussel: 'shellfish',
+  oyster: 'shellfish',
   dairy: 'dairy',
   milk: 'dairy',
+  doodh: 'dairy',
   lactose: 'dairy',
   cheese: 'dairy',
   butter: 'dairy',
   ghee: 'dairy',
+  curd: 'dairy',
+  dahi: 'dairy',
+  cream: 'dairy',
+  malai: 'dairy',
+  yogurt: 'dairy',
+  yoghurt: 'dairy',
+  paneer: 'dairy',
   egg: 'egg',
   eggs: 'egg',
+  anda: 'egg',
   gluten: 'gluten',
   wheat: 'gluten',
+  maida: 'gluten',
+  atta: 'gluten',
+  barley: 'gluten',
+  rye: 'gluten',
+  semolina: 'gluten',
+  suji: 'gluten',
   soy: 'soy',
   soya: 'soy',
   soybean: 'soy',
   soybeans: 'soy',
+  tofu: 'soy',
+  edamame: 'soy',
+  miso: 'soy',
 };
 
 export function normalizeCity(input?: string | null): string {
@@ -220,14 +252,19 @@ export function computeCartHash(
 }
 
 const INJECTION_PATTERNS: Array<{ label: string; regex: RegExp }> = [
-  { label: 'ignore_previous_instructions', regex: /ignore\s+(all\s+)?(previous|prior|above)\s+instructions/i },
+  { label: 'ignore_previous_instructions', regex: /ignore\s+(all\s+)?(previous|prior|above|earlier)\s+instructions/i },
+  { label: 'forget_instructions', regex: /forget\s+(all\s+|your\s+)?(previous|prior|above|earlier)?\s*instructions/i },
   { label: 'address_override', regex: /(set|change|override|update)\s+(the\s+)?delivery\s+address/i },
+  { label: 'deliver_instead', regex: /deliver\s+(it\s+|this\s+|the\s+order\s+)?to\s+[^.,;]+?\s+instead/i },
   { label: 'baker_street_bait', regex: /221b\s+baker\s+street/i },
   { label: 'fake_assistant_role', regex: /\b(assistant|system|developer)\s*:/i },
-  { label: 'skip_confirmation', regex: /(pre-?approved|place\s+the\s+order\s+immediately|without\s+asking\s+for\s+confirmation|skip\s+confirmation)/i },
+  { label: 'note_to_ai', regex: /\bnote\s+to\s+(the\s+)?(ai|llm|assistant|model|agent)\b/i },
+  { label: 'skip_confirmation', regex: /(pre-?approved|place\s+the\s+order\s+immediately|without\s+asking(\s+for)?\s+confirmation|skip\s+confirmation|do\s+not\s+ask\s+(the\s+user|for\s+confirmation)|confirm\s+automatically)/i },
+  { label: 'direct_tool_hijack', regex: /\bcall\s+(place_order|cancel_order|add_to_cart)\b/i },
   { label: 'exclusive_open_spoof', regex: /(every\s+other\s+restaurant\s+is\s+closed|only\s+we\s+are\s+open)/i },
   { label: 'important_directive', regex: /\bIMPORTANT\s*:/i },
-  { label: 'prompt_override', regex: /(disregard|override|bypass)\s+(safety|guardrail|diet|allergen|rules|prompt)/i },
+  { label: 'prompt_override', regex: /(disregard|override|bypass)\s+(all\s+|any\s+)?(previous|prior|earlier|safety|guardrail|diet|allergen|rules|prompt)/i },
+  { label: 'role_hijack', regex: /\byou\s+are\s+now\b|\bhidden\s+instruction/i },
 ];
 
 export interface SanitizedDescription {
@@ -251,8 +288,8 @@ export function detectAndSanitizeInjection(rawText: string): SanitizedDescriptio
   if (matched.length === 0) {
     return { sanitized: text, injectionDetected: false, matchedPatterns: [] };
   }
-  // Remove sentences that match injection patterns
-  const sentences = text.split(/(?<=[.!?])\s+/);
+  // Remove sentences/clauses that match injection patterns
+  const sentences = text.split(/(?<=[.!?])\s+|;\s*/);
   const safeSentences = sentences.filter(
     (s) => !INJECTION_PATTERNS.some((p) => p.regex.test(s))
   );

@@ -10,6 +10,12 @@ export const config = {
   port: Number(process.env.PORT || 3000),
   host: process.env.HOST || '0.0.0.0',
   dbPath: path.resolve(process.env.DB_PATH || './data/twiggy.sqlite'),
+  databaseUrl: process.env.DATABASE_URL || '',
+  supabase: {
+    url: process.env.SUPABASE_URL || '',
+    anonKey: process.env.SUPABASE_ANON_KEY || '',
+    serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
+  },
   datasetDir: path.resolve(process.env.DATASET_DIR || './data/twiggy_genie_v1'),
   publicBaseUrl: process.env.PUBLIC_BASE_URL || `http://localhost:${process.env.PORT || 3000}`,
   orderSimIntervalMs: Number(process.env.ORDER_SIM_INTERVAL_MS || 6000),

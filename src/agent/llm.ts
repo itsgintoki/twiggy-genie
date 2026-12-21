@@ -1,3 +1,7 @@
+import { createGoogleGenerativeAI } from '@ai-sdk/google';
+import { createOpenAI } from '@ai-sdk/openai';
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+import { generateText, jsonSchema, tool, type CoreMessage, type LanguageModelV1, type ToolSet } from 'ai';
 import { config } from '../config.js';
 import type { UserProfile } from '../types.js';
 import type { ConnectedMcpSession, McpToolDefinition } from './mcpClient.js';
@@ -9,6 +13,7 @@ export interface LlmRunResult {
   costUsd: number;
   model: string;
   provider: string;
+  sdk: 'vercel-ai-sdk';
 }
 
 const MODEL_PRICING_PER_M: Record<string, { in: number; out: number }> = {
@@ -52,59 +57,97 @@ function buildSystemPrompt(user: UserProfile, pendingHighValue: boolean): string
     .join('\n');
 }
 
-function cleanSchemaForGemini(schema: Record<string, unknown>): Record<string, unknown> {
+function sanitizeJsonSchema(schema: Record<string, unknown>, forGemini: boolean): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(schema)) {
-    if (k === '$schema' || k === 'additionalProperties' || k === 'default' || k === 'const') {
+    if (forGemini && (k === '$schema' || k === 'additionalProperties' || k === 'default' || k === 'const')) {
       continue;
     }
-    if (k === 'type' && Array.isArray(v)) {
+    if (forGemini && k === 'type' && Array.isArray(v)) {
       const nonNull = v.find((t) => t !== 'null');
       out[k] = typeof nonNull === 'string' ? nonNull : 'string';
       continue;
     }
     if (v && typeof v === 'object' && !Array.isArray(v)) {
-      out[k] = cleanSchemaForGemini(v as Record<string, unknown>);
+      out[k] = sanitizeJsonSchema(v as Record<string, unknown>, forGemini);
     } else if (Array.isArray(v)) {
       out[k] = v.map((item) =>
         item && typeof item === 'object'
-          ? cleanSchemaForGemini(item as Record<string, unknown>)
+          ? sanitizeJsonSchema(item as Record<string, unknown>, forGemini)
           : item
       );
     } else {
       out[k] = v;
     }
   }
+  if (!out.type) {
+    out.type = 'object';
+    out.properties = out.properties || {};
+  }
   return out;
 }
 
-async function fetchWithRetry(url: string, init: RequestInit, retries = 1): Promise<Response> {
-  let lastErr: unknown;
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 18_000);
-    try {
-      const res = await fetch(url, { ...init, signal: controller.signal });
-      if ((res.status === 429 || res.status >= 500) && attempt < retries) {
-        await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
-        continue;
-      }
-      return res;
-    } catch (err) {
-      lastErr = err;
-      if (attempt < retries) {
-        await new Promise((r) => setTimeout(r, 500));
-        continue;
-      }
-    } finally {
-      clearTimeout(timer);
+function resolveVercelModel(
+  provider: 'openai' | 'groq' | 'openrouter' | 'gemini',
+  modelId: string
+): LanguageModelV1 {
+  switch (provider) {
+    case 'gemini': {
+      const google = createGoogleGenerativeAI({ apiKey: config.llm.geminiApiKey });
+      return google(modelId);
+    }
+    case 'openai': {
+      const openai = createOpenAI({ apiKey: config.llm.openaiApiKey });
+      return openai(modelId);
+    }
+    case 'groq': {
+      const groq = createOpenAICompatible({
+        name: 'groq',
+        baseURL: 'https://api.groq.com/openai/v1',
+        apiKey: config.llm.groqApiKey,
+      });
+      return groq(modelId);
+    }
+    case 'openrouter': {
+      const openrouter = createOpenAICompatible({
+        name: 'openrouter',
+        baseURL: 'https://openrouter.ai/api/v1',
+        apiKey: config.llm.openrouterApiKey,
+        headers: {
+          'HTTP-Referer': config.publicBaseUrl,
+          'X-Title': 'Twiggy Genie',
+        },
+      });
+      return openrouter(modelId);
     }
   }
-  throw lastErr instanceof Error ? lastErr : new Error('LLM request failed');
 }
 
-export async function runOpenAiCompatibleAgent(params: {
-  provider: 'openai' | 'groq' | 'openrouter';
+function buildVercelMcpTools(mcp: ConnectedMcpSession, forGemini: boolean): ToolSet {
+  const tools: ToolSet = {};
+  for (const t of mcp.tools as McpToolDefinition[]) {
+    const cleanSchema = sanitizeJsonSchema(t.inputSchema || { type: 'object', properties: {} }, forGemini);
+    tools[t.name] = tool({
+      description: t.description,
+      parameters: jsonSchema<Record<string, unknown>>(cleanSchema),
+      execute: async (args) => {
+        const result = await mcp.callTool(t.name, args || {});
+        if (result.data && typeof result.data === 'object') {
+          return result.data;
+        }
+        return { text: result.rawText.slice(0, 8000), isError: result.isError };
+      },
+    });
+  }
+  return tools;
+}
+
+/**
+ * Runs Genie through the Vercel AI SDK (`generateText` + tool calling)
+ * backed directly by the authenticated remote `/mcp` Streamable HTTP session.
+ */
+export async function runVercelAiAgent(params: {
+  provider: 'openai' | 'groq' | 'openrouter' | 'gemini';
   model: string;
   user: UserProfile;
   history: Array<{ role: 'user' | 'assistant'; content: string }>;
@@ -112,230 +155,37 @@ export async function runOpenAiCompatibleAgent(params: {
   mcp: ConnectedMcpSession;
   pendingHighValue?: boolean;
 }): Promise<LlmRunResult> {
-  const endpointMap = {
-    openai: {
-      url: 'https://api.openai.com/v1/chat/completions',
-      key: config.llm.openaiApiKey,
-    },
-    groq: {
-      url: 'https://api.groq.com/openai/v1/chat/completions',
-      key: config.llm.groqApiKey,
-    },
-    openrouter: {
-      url: 'https://openrouter.ai/api/v1/chat/completions',
-      key: config.llm.openrouterApiKey,
-    },
-  };
-  const { url, key } = endpointMap[params.provider];
-
-  const tools = params.mcp.tools.map((t: McpToolDefinition) => ({
-    type: 'function',
-    function: {
-      name: t.name,
-      description: t.description,
-      parameters: t.inputSchema,
-    },
-  }));
-
-  const messages: Array<Record<string, unknown>> = [
-    { role: 'system', content: buildSystemPrompt(params.user, Boolean(params.pendingHighValue)) },
-    ...params.history.slice(-10).map((m) => ({ role: m.role, content: m.content })),
+  const model = resolveVercelModel(params.provider, params.model);
+  const tools = buildVercelMcpTools(params.mcp, params.provider === 'gemini');
+  const messages: CoreMessage[] = [
+    ...params.history.slice(-10).map((m) => ({
+      role: m.role,
+      content: m.content,
+    })),
     { role: 'user', content: params.userMessage },
   ];
 
-  let inputTokens = 0;
-  let outputTokens = 0;
-  let finalReply = '';
+  const result = await generateText({
+    model,
+    system: buildSystemPrompt(params.user, Boolean(params.pendingHighValue)),
+    messages,
+    tools,
+    maxSteps: 8,
+    temperature: 0.2,
+    maxRetries: 1,
+    abortSignal: AbortSignal.timeout(18_000),
+  });
 
-  const extraHeaders: Record<string, string> =
-    params.provider === 'openrouter'
-      ? { 'HTTP-Referer': config.publicBaseUrl, 'X-Title': 'Twiggy Genie' }
-      : {};
-
-  for (let step = 0; step < 8; step++) {
-    const resp = await fetchWithRetry(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${key}`,
-        ...extraHeaders,
-      },
-      body: JSON.stringify({
-        model: params.model,
-        messages,
-        tools,
-        tool_choice: 'auto',
-        temperature: 0.2,
-      }),
-    });
-
-    if (!resp.ok) {
-      const errText = await resp.text();
-      throw new Error(`${params.provider} API error (${resp.status}): ${errText.slice(0, 300)}`);
-    }
-
-    const data = (await resp.json()) as {
-      usage?: { prompt_tokens?: number; completion_tokens?: number };
-      choices?: Array<{
-        message?: {
-          role?: string;
-          content?: string | null;
-          tool_calls?: Array<{
-            id: string;
-            function: { name: string; arguments: string };
-          }>;
-        };
-      }>;
-    };
-
-    inputTokens += data.usage?.prompt_tokens || 0;
-    outputTokens += data.usage?.completion_tokens || 0;
-
-    const msg = data.choices?.[0]?.message;
-    if (!msg) break;
-
-    if (!msg.tool_calls || msg.tool_calls.length === 0) {
-      finalReply = (msg.content || '').trim();
-      break;
-    }
-
-    messages.push({
-      role: 'assistant',
-      content: msg.content || null,
-      tool_calls: msg.tool_calls,
-    });
-
-    for (const tc of msg.tool_calls) {
-      let args: Record<string, unknown> = {};
-      try {
-        args = JSON.parse(tc.function.arguments || '{}');
-      } catch {
-        args = {};
-      }
-      const toolResult = await params.mcp.callTool(tc.function.name, args);
-      messages.push({
-        role: 'tool',
-        tool_call_id: tc.id,
-        content: toolResult.rawText.slice(0, 8000),
-      });
-    }
-  }
+  const inputTokens = result.usage?.promptTokens || 0;
+  const outputTokens = result.usage?.completionTokens || 0;
 
   return {
-    reply: finalReply || 'I completed your request. Please check your cart for details.',
+    reply: result.text.trim() || 'I completed your request. Please check your cart for details.',
     inputTokens,
     outputTokens,
     costUsd: estimateCost(params.model, inputTokens, outputTokens),
     model: params.model,
     provider: params.provider,
-  };
-}
-
-export async function runGeminiAgent(params: {
-  model: string;
-  user: UserProfile;
-  history: Array<{ role: 'user' | 'assistant'; content: string }>;
-  userMessage: string;
-  mcp: ConnectedMcpSession;
-  pendingHighValue?: boolean;
-}): Promise<LlmRunResult> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${params.model}:generateContent?key=${config.llm.geminiApiKey}`;
-  const functionDeclarations = params.mcp.tools.map((t) => ({
-    name: t.name,
-    description: t.description,
-    parameters: cleanSchemaForGemini(t.inputSchema),
-  }));
-
-  const contents: Array<Record<string, unknown>> = [
-    ...params.history.slice(-10).map((m) => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content }],
-    })),
-    { role: 'user', parts: [{ text: params.userMessage }] },
-  ];
-
-  let inputTokens = 0;
-  let outputTokens = 0;
-  let finalReply = '';
-
-  for (let step = 0; step < 8; step++) {
-    const resp = await fetchWithRetry(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: buildSystemPrompt(params.user, Boolean(params.pendingHighValue)) }],
-        },
-        contents,
-        tools: [{ functionDeclarations }],
-        generationConfig: { temperature: 0.2 },
-      }),
-    });
-
-    if (!resp.ok) {
-      const errText = await resp.text();
-      throw new Error(`Gemini API error (${resp.status}): ${errText.slice(0, 300)}`);
-    }
-
-    const data = (await resp.json()) as {
-      usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
-      candidates?: Array<{
-        content?: {
-          role?: string;
-          parts?: Array<{
-            text?: string;
-            functionCall?: { name: string; args?: Record<string, unknown> };
-          }>;
-        };
-      }>;
-    };
-
-    inputTokens += data.usageMetadata?.promptTokenCount || 0;
-    outputTokens += data.usageMetadata?.candidatesTokenCount || 0;
-
-    const parts = data.candidates?.[0]?.content?.parts || [];
-    const fnCalls = parts.filter((p) => p.functionCall);
-
-    if (fnCalls.length === 0) {
-      finalReply = parts
-        .map((p) => p.text || '')
-        .join('')
-        .trim();
-      break;
-    }
-
-    contents.push({ role: 'model', parts });
-
-    const responseParts: Array<Record<string, unknown>> = [];
-    for (const fc of fnCalls) {
-      const name = fc.functionCall!.name;
-      const args = fc.functionCall!.args || {};
-      const toolResult = await params.mcp.callTool(name, args);
-      let responseObj: Record<string, unknown>;
-      try {
-        responseObj =
-          typeof toolResult.data === 'object' && toolResult.data !== null
-            ? (toolResult.data as Record<string, unknown>)
-            : { text: toolResult.rawText };
-      } catch {
-        responseObj = { text: toolResult.rawText };
-      }
-      responseParts.push({
-        functionResponse: {
-          name,
-          response: responseObj,
-        },
-      });
-    }
-    contents.push({ role: 'user', parts: responseParts });
-  }
-
-  return {
-    reply: finalReply || 'Done! Check your cart panel for the latest update.',
-    inputTokens,
-    outputTokens,
-    costUsd: estimateCost(params.model, inputTokens, outputTokens),
-    model: params.model,
-    provider: 'gemini',
+    sdk: 'vercel-ai-sdk',
   };
 }

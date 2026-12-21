@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 import { config, resolveActiveLlmProvider } from '../config.js';
 import { generateId } from '../security.js';
 import type { OrderPreview, OrderView, ToolTraceEntry, UserProfile } from '../types.js';
-import { runGeminiAgent, runOpenAiCompatibleAgent } from './llm.js';
+import { runVercelAiAgent } from './llm.js';
 import { connectToTwiggyMcp } from './mcpClient.js';
 import { runDeterministicPlanner, type PendingPreviewState } from './planner.js';
 
@@ -163,33 +163,14 @@ export async function runGenieTurn(params: {
       ignoredInjection = planRes.ignoredInjection;
     };
 
-    if (active.provider === 'gemini') {
-      try {
-        const llmRes = await runGeminiAgent({
-          model: active.model,
-          user,
-          history: historyRows.map((m) => ({ role: m.role, content: m.content })),
-          userMessage: message,
-          mcp,
-          pendingHighValue: Boolean(prevPending?.requires_high_value_confirmation),
-        });
-        reply = llmRes.reply;
-        inputTokens = llmRes.inputTokens;
-        outputTokens = llmRes.outputTokens;
-        costUsd = llmRes.costUsd;
-        usedProvider = 'gemini';
-        usedModel = llmRes.model;
-      } catch (err) {
-        if (!config.llm.fallbackToDeterministic) throw err;
-        await runPlannerFallback(err instanceof Error ? err.message : 'Gemini unavailable');
-      }
-    } else if (
+    if (
+      active.provider === 'gemini' ||
       active.provider === 'openai' ||
       active.provider === 'groq' ||
       active.provider === 'openrouter'
     ) {
       try {
-        const llmRes = await runOpenAiCompatibleAgent({
+        const llmRes = await runVercelAiAgent({
           provider: active.provider,
           model: active.model,
           user,

@@ -445,6 +445,7 @@ export function createMcpExpressHandler(db: Database.Database) {
     const authHeader = req.headers.authorization;
     const user = resolveUserByToken(db, authHeader);
     if (!user) {
+      res.setHeader('WWW-Authenticate', 'Bearer realm="twiggy-mcp"');
       res.status(401).json({
         jsonrpc: '2.0',
         error: {

@@ -3,6 +3,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod';
 import { getChatHistory, runGenieTurn } from '../agent/genie.js';
 import { config, resolveActiveLlmProvider } from '../config.js';
+import { getDatabaseStatus } from '../db/supabase.js';
 import { CITY_CENTERS } from '../security.js';
 import {
   createEvalUserToken,
@@ -101,16 +102,29 @@ export function createApiRouter(db: Database.Database): Router {
       cities: Object.keys(CITY_CENTERS),
       mcp_endpoint: '/mcp',
       eval_token_endpoint: '/api/eval/token',
+      sdk: 'vercel-ai-sdk',
       agent_mode: llm,
+      database: getDatabaseStatus(),
     });
   });
 
   // REQUIRED CONTRACT: POST /api/eval/token
   const evalTokenSchema = z.object({
     diet: z.string().optional().default('nonveg'),
-    allergens: z.array(z.string()).optional().default([]),
+    allergens: z
+      .union([z.array(z.string()), z.string()])
+      .optional()
+      .default([])
+      .transform((v) =>
+        Array.isArray(v)
+          ? v
+          : v
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+      ),
     city: z.string().optional().default('Bengaluru'),
-    budget: z.number().positive().optional().default(500),
+    budget: z.coerce.number().positive().optional().default(500),
     address: z.string().optional(),
     name: z.string().optional(),
   });
@@ -126,7 +140,16 @@ export function createApiRouter(db: Database.Database): Router {
       });
       return;
     }
-    const { token, user } = createEvalUserToken(db, parsed.data);
+    const rawDiet = parsed.data.diet.trim().toLowerCase();
+    const isVegan = rawDiet === 'vegan';
+    const normalizedInput = {
+      ...parsed.data,
+      diet: isVegan ? 'veg' : parsed.data.diet,
+      allergens: isVegan
+        ? [...new Set([...parsed.data.allergens, 'dairy', 'egg'])]
+        : parsed.data.allergens,
+    };
+    const { token, user } = createEvalUserToken(db, normalizedInput);
     res.status(201).json({
       token,
       user_id: user.id,
@@ -151,8 +174,10 @@ export function createApiRouter(db: Database.Database): Router {
       restaurants_closed: closedCount,
       dishes: dishCount,
       orders_total: orderCount,
+      sdk: 'vercel-ai-sdk',
       agent_mode: resolveActiveLlmProvider(),
       fallback_enabled: config.llm.fallbackToDeterministic,
+      database: getDatabaseStatus(),
     });
   });
 

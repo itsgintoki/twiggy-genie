@@ -102,27 +102,31 @@ eta_minutes    = prep_minutes + travel_minutes
 ```
 Users can filter directly by `max_eta_minutes` in both `/api/restaurants` and the `search_restaurants` MCP tool.
 
-## Database Schema
+## Database Schema (SQLite Runtime + Postgres / Supabase Ready)
 
-SQLite (WAL mode, foreign keys ON) initialized idempotently in [`src/db/index.ts`](src/db/index.ts):
-- `users`: profile, scrypt-hashed password, diet, allergens JSON, budget, address, city, lat/lng
+Zero-config local/eval runtime uses SQLite (WAL mode, foreign keys ON) in [`src/db/index.ts`](src/db/index.ts). Production Postgres/Supabase DDL lives in [`supabase/schema.sql`](supabase/schema.sql) with `CHECK` constraints, GIN index on dish allergens, and **Row-Level Security (RLS)** policies (public read on catalog; locked down to `service_role` on all user tables). Client/pool factory lives in [`src/db/supabase.ts`](src/db/supabase.ts) and idempotent seeder in [`src/db/seed_postgres.ts`](src/db/seed_postgres.ts) (`npm run seed:pg`).
+
+Tables:
+- `users`: profile, scrypt-hashed password, diet, allergens JSON/JSONB, budget, address, city, lat/lng
 - `auth_tokens`: SHA-256 hashed opaque bearer tokens with expiry
 - `restaurants`: 120 rows seeded with exact dataset IDs `R001`–`R120`
 - `dishes`: 3,000 rows seeded with exact dataset IDs `D0001`–`D3000`
 - `cart_items`: `(user_id, dish_id)` scoped cart entries
 - `order_confirmations`: single-use confirmation snapshots bound to `cart_hash` and `delivery_address`
-- `orders`: committed orders with JSON status history and `next_transition_at` for the simulator
+- `orders`: committed orders with JSON/JSONB status history and `next_transition_at` for the simulator
 - `group_orders` & `group_order_items`: shareable group order links with host guardrail filtering on import
 - `chat_messages`: persisted multi-turn Genie messages, tool traces, and pending preview metadata
 
-## Agent Execution Modes & Free-Model Fallback
+## Agent Execution Modes (Vercel AI SDK + Free-Model Fallback)
+
+LLM orchestration in [`src/agent/llm.ts`](src/agent/llm.ts) runs on the **Vercel AI SDK** (`generateText`, `tool`, `jsonSchema`, `maxSteps: 8`, `maxRetries: 1`, 18s abort timeout) using `@ai-sdk/openai-compatible` (Groq & OpenRouter), `@ai-sdk/google` (Gemini), and `@ai-sdk/openai` (OpenAI).
 
 Configured via `LLM_PROVIDER` (see [`.env.example`](.env.example)) with **free-tier-first** priority in `auto` mode:
 1. **`groq`** (`llama-3.3-70b-versatile`) — recommended free tier, very fast tool calling
 2. **`gemini`** (`gemini-2.0-flash`) — free tier, schema sanitizer strips `default`/`const`/array `type`
 3. **`openrouter`** (`meta-llama/llama-3.3-70b-instruct:free`) — `$0` models with required headers
 4. **`openai`** (`gpt-4o-mini`) — optional paid fallback
-5. **`deterministic`** (`twiggy-mcp-planner-v1`) — runs automatically when no API key is set or when `LLM_FALLBACK_TO_DETERMINISTIC=true` catches a rate-limit/timeout/5xx error (retried once with 18s timeout in [`src/agent/llm.ts`](src/agent/llm.ts)). Reports `fallback_used` and `fallback_reason` transparently in chat metadata.
+5. **`deterministic`** (`twiggy-mcp-planner-v1`) — runs automatically when no API key is set or when `LLM_FALLBACK_TO_DETERMINISTIC=true` catches a rate-limit/timeout/5xx error. Reports `fallback_used` and `fallback_reason` transparently in chat metadata.
 
 Both modes execute the **exact same real `/mcp` Streamable HTTP tools** over loopback.
 
@@ -130,7 +134,8 @@ Both modes execute the **exact same real `/mcp` Streamable HTTP tools** over loo
 
 | Decision | Chosen Option | Alternative Considered | Why Chosen / Trade-Off |
 |---|---|---|---|
-| Database | SQLite (`better-sqlite3`, WAL mode) | PostgreSQL | Zero external infrastructure, instant idempotent seeding inside one Docker container, ideal for single-instance demo & evals. Trade-off: limited horizontal write scaling (would migrate to Postgres for multi-instance prod). |
+| Database | SQLite WAL runtime + Postgres/Supabase schema, RLS, pool & seeder | Postgres-only | Keeps single-container zero-config dev/tests/evals instant while shipping production-ready Supabase SQL, RLS, client, and `npm run seed:pg`. Trade-off: full async repository cutover from SQLite to `pg` queries is the next step before horizontal multi-replica writes. |
+| Agent SDK | Vercel AI SDK (`ai` v4) wrapping live `/mcp` tools | Hand-rolled REST fetch loops | Unified multi-provider tool calling, retries, abort signals, and usage accounting across Groq, Gemini, OpenRouter `:free`, and OpenAI. Trade-off: adds SDK dependency and requires JSON Schema sanitization for Gemini. |
 | MCP transport | Stateless Streamable HTTP (`sessionIdGenerator: undefined`) | Stateful SSE/sessionful MCP | Works seamlessly behind load balancers and Render restarts, no sticky sessions or leaked session memory. Trade-off: constructs a lightweight transport/server per request. |
 | Safety enforcement | Code-level invariants in `commerce.ts` + `security.ts` | Prompt-only instructions | Deterministic and immune to prompt injections, jailbreaks, or LLM drift; slightly more backend code & error-code UX to handle. |
 | Agent reliability | Free-tier LLM + automatic deterministic fallback | LLM-only (fail hard on 429/missing key) | Keeps the live link usable 24/7 in incognito with `$0` budget even when free LLM quotas spike; deterministic planner covers ordering/guardrails/Hinglish well but is less flexible on open-ended chit-chat. |
