@@ -15,8 +15,8 @@ npm install
 # 2. (Optional) Configure a FREE LLM provider for Genie
 cp .env.example .env
 # Free-tier priority order in auto mode:
-#   1. GROQ_API_KEY       (llama-3.3-70b-versatile — recommended, fast free tool calling)
-#   2. GEMINI_API_KEY     (gemini-2.0-flash — free tier)
+#   1. GROQ_API_KEY       (openai/gpt-oss-120b — recommended, fast free tool calling)
+#   2. GEMINI_API_KEY     (gemini-3.5-flash-lite — free tier)
 #   3. OPENROUTER_API_KEY (meta-llama/llama-3.3-70b-instruct:free — $0)
 #   4. OPENAI_API_KEY     (optional paid fallback)
 # Without an API key (or if a free LLM rate-limits with LLM_FALLBACK_TO_DETERMINISTIC=true),

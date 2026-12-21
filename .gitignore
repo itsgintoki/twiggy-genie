@@ -7,3 +7,4 @@ data/twiggy.sqlite-wal
 *.log
 .DS_Store
 evals/results.local.json
+.vercel

@@ -151,8 +151,8 @@ Tables:
 LLM orchestration in [`src/agent/llm.ts`](src/agent/llm.ts) runs on the **Vercel AI SDK** (`generateText`, `tool`, `jsonSchema`, `maxSteps: 8`, `maxRetries: 1`, 18s abort timeout) using `@ai-sdk/openai-compatible` (Groq & OpenRouter), `@ai-sdk/google` (Gemini), and `@ai-sdk/openai` (OpenAI).
 
 Configured via `LLM_PROVIDER` (see [`.env.example`](.env.example)) with **free-tier-first** priority in `auto` mode:
-1. **`groq`** (`llama-3.3-70b-versatile`) — recommended free tier, very fast tool calling
-2. **`gemini`** (`gemini-2.0-flash`) — free tier, schema sanitizer strips `default`/`const`/array `type`
+1. **`groq`** (`openai/gpt-oss-120b`) — recommended free tier, very fast tool calling
+2. **`gemini`** (`gemini-3.5-flash-lite`) — free tier, schema sanitizer strips `default`/`const`/array `type`, per-turn fetch wrapper replays `thoughtSignature` across multi-step tool calls
 3. **`openrouter`** (`meta-llama/llama-3.3-70b-instruct:free`) — `$0` models with required headers
 4. **`openai`** (`gpt-4o-mini`) — optional paid fallback
 5. **`deterministic`** (`twiggy-mcp-planner-v1`) — runs automatically when no API key is set or when `LLM_FALLBACK_TO_DETERMINISTIC=true` catches a rate-limit/timeout/5xx error. Reports `fallback_used` and `fallback_reason` transparently in chat metadata.
