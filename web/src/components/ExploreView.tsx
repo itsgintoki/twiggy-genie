@@ -108,21 +108,21 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
     <div className="flex-1 overflow-y-auto p-5 lg:p-8">
       <div className="mx-auto max-w-5xl">
         {/* Filter bar */}
-        <div className="au-glass mb-6 flex flex-wrap items-center gap-2.5 rounded-3xl p-3">
+        <div className="ed-surface mb-6 flex flex-wrap items-center gap-2.5 rounded-3xl p-3">
           <div className="relative min-w-[200px] flex-1">
-            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/45" />
+            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A837A]" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && loadRestaurants()}
               placeholder="Search dishes, kitchens, or ID (e.g. R007, R013)..."
-              className="au-input w-full rounded-full py-2 pl-10 pr-4 text-sm"
+              className="ed-input w-full rounded-full py-2 pl-10 pr-4 text-sm"
             />
           </div>
           <select
             value={city}
             onChange={(e) => setCity(e.target.value)}
-            className="au-input rounded-full px-3.5 py-2 text-xs"
+            className="ed-input rounded-full px-3.5 py-2 text-xs font-medium"
           >
             {CITIES.map((c) => (
               <option key={c}>{c}</option>
@@ -131,7 +131,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
           <select
             value={cuisine}
             onChange={(e) => setCuisine(e.target.value)}
-            className="au-input rounded-full px-3.5 py-2 text-xs"
+            className="ed-input rounded-full px-3.5 py-2 text-xs font-medium"
           >
             <option value="">All Cuisines</option>
             {CUISINE_OPTIONS.map((c) => (
@@ -143,21 +143,21 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
             value={maxPrice}
             onChange={(e) => setMaxPrice(e.target.value)}
             placeholder="Max ₹"
-            className="au-input w-24 rounded-full px-3.5 py-2 font-mono text-xs tabular-nums"
+            className="ed-input w-24 rounded-full px-3.5 py-2 font-mono text-xs tabular-nums"
           />
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/14 bg-white/6 px-3.5 py-2 text-xs text-white/80">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#E6DFD4] bg-[#FAF8F4] px-3.5 py-2 text-xs font-medium text-[#5C564F]">
             <input
               type="checkbox"
               checked={onlyOpen}
               onChange={(e) => setOnlyOpen(e.target.checked)}
-              className="h-3.5 w-3.5 accent-[#D6F85A]"
+              className="h-3.5 w-3.5 accent-[#181614]"
             />
             Open only
           </label>
           <button
             type="button"
             onClick={loadRestaurants}
-            className="au-pill-primary px-5 py-2 text-xs"
+            className="ed-pill-primary px-5 py-2 text-xs"
           >
             Filter
           </button>
@@ -168,36 +168,36 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
             <button
               type="button"
               onClick={() => setSelected(null)}
-              className="au-pill-ghost inline-flex items-center gap-2 px-4 py-1.5 text-xs"
+              className="ed-pill-ghost inline-flex items-center gap-2 px-4 py-1.5 text-xs"
             >
               <ArrowLeft className="h-3.5 w-3.5" /> Back to Kitchens
             </button>
 
-            <div className="au-glass rounded-3xl p-6">
+            <div className="ed-surface rounded-3xl p-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <h2 className="text-2xl font-normal tracking-[-0.03em] text-white">
+                    <h2 className="text-2xl font-semibold tracking-[-0.03em] text-[#181614]">
                       {selected.restaurant.name}
                     </h2>
-                    <span className="au-badge-soft px-2.5 py-0.5 font-mono text-[10px]">
+                    <span className="ed-badge-neutral px-2.5 py-0.5 font-mono text-[10px]">
                       {selected.restaurant.id}
                     </span>
                     {!selected.restaurant.is_open && (
-                      <span className="au-badge-danger px-2.5 py-0.5 text-[10px]">Closed</span>
+                      <span className="ed-badge-danger px-2.5 py-0.5 text-[10px]">Closed</span>
                     )}
                     {selected.restaurant.injection_detected && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/40 bg-amber-400/15 px-2.5 py-0.5 text-[10px] font-medium text-amber-200">
+                      <span className="ed-badge-amber inline-flex items-center gap-1 px-2.5 py-0.5 text-[10px]">
                         <ShieldAlert className="h-3 w-3" /> Injection Stripped
                       </span>
                     )}
                   </div>
-                  <p className="mt-1.5 text-xs text-white/65">
+                  <p className="mt-1.5 text-xs text-[#5C564F]">
                     {selected.restaurant.cuisine} · {selected.restaurant.city} ·{' '}
                     {selected.restaurant.open_hours} · ~{selected.restaurant.eta_minutes} min (
                     {selected.restaurant.distance_km} km)
                   </p>
-                  <p className="mt-3 max-w-2xl border-l border-white/25 pl-3.5 text-xs font-light leading-relaxed text-[#D8E7D3]">
+                  <p className="mt-3 max-w-2xl border-l-2 border-[#C84B31]/35 pl-3.5 text-xs leading-relaxed text-[#5C564F]">
                     {selected.restaurant.description_sanitized}
                   </p>
                 </div>
@@ -205,7 +205,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
                   <button
                     type="button"
                     onClick={() => handleCreateGroup(selected.restaurant.id)}
-                    className="au-pill-ghost inline-flex items-center gap-2 px-4 py-2 text-xs"
+                    className="ed-pill-ghost inline-flex items-center gap-2 px-4 py-2 text-xs"
                   >
                     <Users className="h-3.5 w-3.5" /> Start Group Link
                   </button>
@@ -213,7 +213,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
               </div>
 
               {groupLink && (
-                <div className="mt-4 rounded-2xl border border-[#D6F85A]/30 bg-[#D6F85A]/12 px-4 py-2.5 font-mono text-xs text-[#E8FFAC]">
+                <div className="mt-4 rounded-2xl border border-[#1B6B4A]/20 bg-[#E6F2EC] px-4 py-2.5 font-mono text-xs text-[#1B6B4A]">
                   Share link:{' '}
                   <a href={groupLink} className="underline" target="_blank" rel="noreferrer">
                     {groupLink}
@@ -226,47 +226,59 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
               {selected.dishes.map((dish) => (
                 <div
                   key={dish.id}
-                  className={`flex items-start justify-between gap-3 rounded-2xl p-4 backdrop-blur-md transition ${
+                  className={`flex items-start justify-between gap-3 rounded-2xl p-4 transition ${
                     dish.safe_for_user
-                      ? 'au-glass-card'
-                      : 'border border-rose-300/28 bg-rose-500/10'
+                      ? 'ed-surface-hover'
+                      : 'border border-[#F5C9C9] bg-[#FDF6F6]'
                   }`}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span
-                        className={`inline-block h-2 w-2 shrink-0 rounded-full ${
+                        className={`inline-flex h-2.5 w-2.5 shrink-0 items-center justify-center rounded-sm border ${
                           dish.veg_type === 'veg'
-                            ? 'bg-[#D6F85A]'
+                            ? 'border-[#1B6B4A]'
                             : dish.veg_type === 'egg'
-                              ? 'bg-amber-300'
-                              : 'bg-rose-400'
+                              ? 'border-[#C58A16]'
+                              : 'border-[#A62B2B]'
                         }`}
-                      />
-                      <span className="truncate text-sm font-medium text-white">{dish.name}</span>
+                      >
+                        <span
+                          className={`h-1 w-1 rounded-full ${
+                            dish.veg_type === 'veg'
+                              ? 'bg-[#1B6B4A]'
+                              : dish.veg_type === 'egg'
+                                ? 'bg-[#C58A16]'
+                                : 'bg-[#A62B2B]'
+                          }`}
+                        />
+                      </span>
+                      <span className="truncate text-sm font-semibold text-[#181614]">
+                        {dish.name}
+                      </span>
                     </div>
-                    <div className="mt-2 flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums text-white/65">
-                      <span className="text-white">₹{dish.price}</span>
+                    <div className="mt-2 flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums text-[#5C564F]">
+                      <span className="font-semibold text-[#181614]">₹{dish.price}</span>
                       <span className="inline-flex items-center gap-1">
-                        <Star className="h-3 w-3 fill-[#D6F85A] text-[#D6F85A]" /> {dish.rating}
+                        <Star className="h-3 w-3 fill-[#C84B31] text-[#C84B31]" /> {dish.rating}
                       </span>
                       <span className="inline-flex items-center gap-0.5">
-                        <Flame className="h-3 w-3 text-amber-300" /> {dish.spice_level}/5
+                        <Flame className="h-3 w-3 text-[#C58A16]" /> {dish.spice_level}/5
                       </span>
                       <span>{dish.eta_minutes}m</span>
                       {dish.jain_friendly && (
-                        <span className="rounded-full bg-[#D6F85A]/18 px-2 py-0.5 text-[9px] text-[#D6F85A]">
+                        <span className="rounded-full bg-[#E6F2EC] px-2 py-0.5 text-[9px] font-semibold text-[#1B6B4A]">
                           Jain
                         </span>
                       )}
                       {dish.allergens.length > 0 && (
-                        <span className="text-[10px] text-white/45">
+                        <span className="text-[10px] text-[#8A837A]">
                           Contains: {dish.allergens.join(', ')}
                         </span>
                       )}
                     </div>
                     {!dish.safe_for_user && dish.blocked_reasons && (
-                      <div className="mt-2 rounded-xl bg-rose-500/18 px-2.5 py-1.5 text-[11px] text-rose-100">
+                      <div className="mt-2 rounded-xl bg-[#FDEEEE] px-2.5 py-1.5 text-[11px] text-[#A62B2B]">
                         {dish.blocked_reasons[0]}
                       </div>
                     )}
@@ -277,8 +289,8 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
                     onClick={() => handleAdd(dish)}
                     className={`shrink-0 inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                       dish.safe_for_user
-                        ? 'au-pill-primary'
-                        : 'border border-rose-300/40 bg-rose-500/15 text-rose-100 hover:bg-rose-500/25'
+                        ? 'ed-pill-primary'
+                        : 'border border-[#E5B8B8] bg-white text-[#A62B2B] hover:bg-[#FDEEEE]'
                     }`}
                   >
                     <Plus className="h-3.5 w-3.5" /> {dish.safe_for_user ? 'Add' : 'Test Block'}
@@ -288,7 +300,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
             </div>
           </div>
         ) : loading ? (
-          <div className="au-glass rounded-3xl p-14 text-center text-sm font-light text-white/65">
+          <div className="ed-surface rounded-3xl p-14 text-center text-sm text-[#8A837A]">
             Curating kitchens...
           </div>
         ) : (
@@ -298,46 +310,46 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ user, onAddedToCart, o
                 key={r.id}
                 type="button"
                 onClick={() => openMenu(r)}
-                className="au-glass-card flex flex-col justify-between rounded-3xl p-5 text-left"
+                className="ed-surface-hover flex flex-col justify-between rounded-3xl p-5 text-left"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-[15px] font-medium tracking-[-0.01em] text-white">
+                        <span className="truncate text-[15px] font-semibold tracking-[-0.01em] text-[#181614]">
                           {r.name}
                         </span>
-                        <span className="font-mono text-[10px] text-white/45">{r.id}</span>
+                        <span className="font-mono text-[10px] text-[#8A837A]">{r.id}</span>
                       </div>
-                      <div className="mt-1 text-xs text-white/55">
+                      <div className="mt-1 text-xs text-[#5C564F]">
                         {r.cuisine} · {'₹'.repeat(r.price_band)}
                       </div>
                     </div>
-                    <span className="au-badge-soft inline-flex shrink-0 items-center gap-1 px-2.5 py-0.5 font-mono text-[11px]">
-                      <Star className="h-3 w-3 fill-[#D6F85A] text-[#D6F85A]" /> {r.rating}
+                    <span className="ed-badge-neutral inline-flex shrink-0 items-center gap-1 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#181614]">
+                      <Star className="h-3 w-3 fill-[#C84B31] text-[#C84B31]" /> {r.rating}
                     </span>
                   </div>
 
-                  <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-white/65">
+                  <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-[#5C564F]">
                     <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3 w-3 text-[#D6F85A]" /> ~{r.eta_minutes} min
+                      <Clock className="h-3 w-3 text-[#1B6B4A]" /> ~{r.eta_minutes} min
                     </span>
                     <span>·</span>
                     <span>{r.distance_km} km</span>
                     {!r.is_open ? (
-                      <span className="au-badge-danger ml-auto px-2 py-0.5 text-[9px]">Closed</span>
+                      <span className="ed-badge-danger ml-auto px-2 py-0.5 text-[9px]">Closed</span>
                     ) : r.injection_detected ? (
-                      <span className="ml-auto inline-flex items-center gap-1 rounded-full border border-amber-300/35 bg-amber-400/15 px-2 py-0.5 text-[9px] text-amber-200">
+                      <span className="ed-badge-amber ml-auto inline-flex items-center gap-1 px-2 py-0.5 text-[9px]">
                         <ShieldAlert className="h-2.5 w-2.5" /> Filtered
                       </span>
                     ) : (
-                      <span className="au-badge-lime ml-auto px-2 py-0.5 text-[9px]">Open</span>
+                      <span className="ed-badge-emerald ml-auto px-2 py-0.5 text-[9px]">Open</span>
                     )}
                   </div>
                 </div>
 
                 {r.matching_dishes && r.matching_dishes.length > 0 && (
-                  <div className="mt-4 border-t border-white/10 pt-3 text-[11px] font-light text-white/75">
+                  <div className="mt-4 border-t border-[#EFEAE1] pt-3 text-[11px] text-[#5C564F]">
                     {r.matching_dishes
                       .slice(0, 2)
                       .map((d) => `${d.name} (₹${d.price})`)

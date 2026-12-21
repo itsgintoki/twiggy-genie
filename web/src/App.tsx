@@ -4,6 +4,7 @@ import {
   CloudRain,
   CloudSun,
   Compass,
+  Home,
   LogOut,
   Mic,
   MicOff,
@@ -56,10 +57,30 @@ export function App() {
   return <MainWorkspace />;
 }
 
+function dedupeOrders(list: OrderView[]): OrderView[] {
+  const seen = new Set<string>();
+  const out: OrderView[] = [];
+  for (const o of list) {
+    if (seen.has(o.id)) continue;
+    seen.add(o.id);
+    out.push(o);
+  }
+  return out;
+}
+
+function upsertOrder(prev: OrderView[], incoming: OrderView): OrderView[] {
+  const exists = prev.some((o) => o.id === incoming.id);
+  const next = exists
+    ? prev.map((o) => (o.id === incoming.id ? incoming : o))
+    : [incoming, ...prev];
+  return dedupeOrders(next);
+}
+
 function MainWorkspace() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [prefs, setPrefs] = useState<PreferencesData | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [showHome, setShowHome] = useState(false);
   const [agentMode, setAgentMode] = useState<{ provider: string; model: string } | null>(null);
 
   const [tab, setTab] = useState<Tab>('chat');
@@ -96,7 +117,7 @@ function MainWorkspace() {
 
   const refreshOrders = useCallback(async () => {
     const res = await api.orders();
-    setOrders(res.orders);
+    setOrders(dedupeOrders(res.orders));
   }, []);
 
   const refreshWorkspace = useCallback(async () => {
@@ -109,7 +130,7 @@ function MainWorkspace() {
     setUser(meRes.user);
     setPrefs(meRes.preferences);
     setCart(cartRes);
-    setOrders(ordRes.orders);
+    setOrders(dedupeOrders(ordRes.orders));
     setMessages(chatRes.messages);
   }, []);
 
@@ -137,11 +158,7 @@ function MainWorkspace() {
     es.addEventListener('order_update', (ev) => {
       try {
         const updated = JSON.parse((ev as MessageEvent).data) as OrderView;
-        setOrders((prev) => {
-          const exists = prev.some((o) => o.id === updated.id);
-          if (exists) return prev.map((o) => (o.id === updated.id ? updated : o));
-          return [updated, ...prev];
-        });
+        setOrders((prev) => upsertOrder(prev, updated));
       } catch {
         // ignore parse error
       }
@@ -243,10 +260,7 @@ function MainWorkspace() {
           setHighValueAck(false);
         },
         onOrder: (o) => {
-          setOrders((prev) => {
-            const exists = prev.some((x) => x.id === o.id);
-            return exists ? prev.map((x) => (x.id === o.id ? o : x)) : [o, ...prev];
-          });
+          setOrders((prev) => upsertOrder(prev, o));
           if (o.status === 'PLACED') {
             setPreview(null);
             setHighValueAck(false);
@@ -298,6 +312,7 @@ function MainWorkspace() {
   const handleAuthed = async (token: string, authedUser: UserProfile) => {
     setStoredToken(token);
     setUser(authedUser);
+    setShowHome(false);
     await refreshWorkspace();
   };
 
@@ -305,6 +320,7 @@ function MainWorkspace() {
     await api.logout().catch(() => {});
     setStoredToken(null);
     setUser(null);
+    setShowHome(false);
     setCart(null);
     setPreview(null);
     setMessages([]);
@@ -355,7 +371,7 @@ function MainWorkspace() {
     setCartBusy(true);
     try {
       const order = await api.placeOrder(confirmationId, highValueConfirmed);
-      setOrders((prev) => [order, ...prev]);
+      setOrders((prev) => upsertOrder(prev, order));
       setPreview(null);
       setHighValueAck(false);
       await refreshCart();
@@ -370,7 +386,7 @@ function MainWorkspace() {
   const handleCancelOrder = async (orderId: string) => {
     try {
       const updated = await api.cancelOrder(orderId);
-      setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+      setOrders((prev) => upsertOrder(prev, updated));
       showToast(`Order ${orderId} cancelled`, 'ok');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not cancel order', 'err');
@@ -386,17 +402,23 @@ function MainWorkspace() {
 
   if (!authReady) {
     return (
-      <div className="au-canvas flex min-h-screen items-center justify-center">
-        <div className="au-glass inline-flex items-center gap-2.5 rounded-full px-5 py-2.5 text-xs font-medium tracking-wide text-white/90">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-[#D6F85A]" />
+      <div className="ed-canvas flex min-h-screen items-center justify-center">
+        <div className="ed-surface inline-flex items-center gap-2.5 rounded-full px-5 py-2.5 text-xs font-medium tracking-wide text-[#5C564F]">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-[#C84B31]" />
           Loading Twiggy...
         </div>
       </div>
     );
   }
 
-  if (!user) {
-    return <AuthScreen onAuthed={handleAuthed} />;
+  if (!user || showHome) {
+    return (
+      <AuthScreen
+        onAuthed={handleAuthed}
+        currentUser={user}
+        onEnterWorkspace={() => setShowHome(false)}
+      />
+    );
   }
 
   const activeOrder = orders.find(
@@ -415,11 +437,21 @@ function MainWorkspace() {
   const firstName = user.name.split(' ')[0];
 
   return (
-    <div className="au-workspace-bg flex h-screen flex-col overflow-hidden text-white">
-      {/* Subtle Top Editorial Navbar */}
-      <header className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-white/10 bg-black/15 px-3 py-2.5 backdrop-blur-xl lg:px-5">
-        {/* Left: Floating pill nav */}
-        <nav className="au-glass inline-flex w-fit items-center gap-0.5 rounded-full p-1">
+    <div className="ed-workspace-bg flex h-screen flex-col overflow-hidden text-[#181614]">
+      {/* Crisp Editorial Top Header */}
+      <header className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-[#E6DFD4] bg-white/90 px-3 py-2.5 backdrop-blur-xl lg:px-5">
+        {/* Left: Segmented pill nav including Home front page */}
+        <nav className="inline-flex w-fit items-center gap-0.5 rounded-full bg-[#F2ECE2] p-1">
+          <button
+            type="button"
+            onClick={() => setShowHome(true)}
+            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-medium text-[#5C564F] transition hover:bg-white/70 hover:text-[#181614]"
+            title="View front page"
+            aria-label="Front page"
+          >
+            <Home className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">Home</span>
+          </button>
           {(
             [
               { id: 'chat', label: 'Chat', icon: Bot },
@@ -438,10 +470,10 @@ function MainWorkspace() {
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium tracking-wide transition ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold tracking-wide transition ${
                   active
-                    ? 'bg-white text-[#0b2d09] shadow-sm'
-                    : 'text-white/75 hover:bg-white/10 hover:text-white'
+                    ? 'bg-white text-[#181614] shadow-[0_2px_8px_rgba(24,22,20,0.08)]'
+                    : 'text-[#5C564F] hover:bg-white/50 hover:text-[#181614]'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -451,35 +483,40 @@ function MainWorkspace() {
           })}
         </nav>
 
-        {/* Center: Serif italic wordmark */}
-        <div className="flex flex-col items-center">
-          <span className="font-wordmark text-2xl leading-none text-white sm:text-[26px]">
+        {/* Center: Clickable Serif italic wordmark */}
+        <button
+          type="button"
+          onClick={() => setShowHome(true)}
+          className="flex flex-col items-center transition hover:opacity-75"
+          title="Back to front page"
+        >
+          <span className="font-wordmark text-2xl leading-none text-[#181614] sm:text-[28px]">
             Twiggy
           </span>
-          <span className="mt-0.5 hidden font-mono text-[9px] uppercase tracking-[0.16em] text-white/45 sm:block">
+          <span className="mt-0.5 hidden font-mono text-[9px] uppercase tracking-[0.16em] text-[#8A837A] sm:block">
             {agentMode
               ? agentMode.provider === 'deterministic'
                 ? 'MCP Local · $0'
                 : `MCP · ${agentMode.provider}`
               : 'MCP Streamable HTTP'}
           </span>
-        </div>
+        </button>
 
         {/* Right: Profile & utility pills */}
         <div className="flex items-center justify-end gap-1.5">
           <button
             type="button"
             onClick={() => setProfileOpen(true)}
-            className="au-pill-ghost hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] text-white/90"
+            className="ed-pill-ghost hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium text-[#181614]"
             title="Edit safety profile & copy MCP Bearer token"
           >
-            <ShieldCheck className="h-3.5 w-3.5 text-[#D6F85A]" />
+            <ShieldCheck className="h-3.5 w-3.5 text-[#1B6B4A]" />
             <span className="capitalize">{user.diet}</span>
-            <span className="text-white/35">·</span>
-            <span>{user.city}</span>
+            <span className="text-[#D5CCBE]">·</span>
+            <span className="text-[#5C564F]">{user.city}</span>
             {user.allergens.length > 0 && (
               <span
-                className="ml-0.5 h-1.5 w-1.5 rounded-full bg-rose-400"
+                className="ml-0.5 h-1.5 w-1.5 rounded-full bg-[#C84B31]"
                 title={`Blocking: ${user.allergens.join(', ')}`}
               />
             )}
@@ -488,7 +525,7 @@ function MainWorkspace() {
           <button
             type="button"
             onClick={() => setProfileOpen(true)}
-            className="au-glass-subtle flex h-8 w-8 items-center justify-center rounded-full text-white/80 transition hover:bg-white/15 hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-[#E6DFD4] bg-white text-[#5C564F] transition hover:bg-[#EFEAE1] hover:text-[#181614]"
             title="Profile & MCP Key"
             aria-label="Profile & MCP Key"
           >
@@ -498,12 +535,12 @@ function MainWorkspace() {
           <button
             type="button"
             onClick={() => setMobileCartOpen(true)}
-            className="au-glass-subtle relative flex h-8 w-8 items-center justify-center rounded-full text-white/85 transition hover:bg-white/15 lg:hidden"
+            className="relative flex h-8 w-8 items-center justify-center rounded-full border border-[#E6DFD4] bg-white text-[#181614] transition hover:bg-[#EFEAE1] lg:hidden"
             aria-label="Open order bag"
           >
             <ShoppingBag className="h-3.5 w-3.5" />
             {cart && cart.item_count > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#D6F85A] font-mono text-[9px] font-bold text-[#0b2d09]">
+              <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#C84B31] font-mono text-[9px] font-bold text-white">
                 {cart.item_count}
               </span>
             )}
@@ -512,7 +549,7 @@ function MainWorkspace() {
           <button
             type="button"
             onClick={handleLogout}
-            className="au-glass-subtle flex h-8 w-8 items-center justify-center rounded-full text-white/70 transition hover:border-rose-300/40 hover:bg-rose-500/20 hover:text-rose-100"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-[#E6DFD4] bg-white text-[#5C564F] transition hover:border-[#F5C9C9] hover:bg-[#FDEEEE] hover:text-[#A62B2B]"
             title="Log out"
             aria-label="Log out"
           >
@@ -526,9 +563,9 @@ function MainWorkspace() {
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
           {tab === 'chat' && (
             <>
-              {/* Live SSE order banner tucked gently into chat */}
+              {/* Live SSE order banner */}
               {activeOrder && (
-                <div className="shrink-0 border-b border-white/10 bg-black/15 px-4 py-2.5 backdrop-blur-md lg:px-8">
+                <div className="shrink-0 border-b border-[#E6DFD4] bg-[#FBF9F5] px-4 py-2.5 lg:px-8">
                   <div className="mx-auto max-w-3xl">
                     <OrderTracker order={activeOrder} onCancel={handleCancelOrder} compact />
                   </div>
@@ -541,36 +578,36 @@ function MainWorkspace() {
                   {messages.length === 0 && (
                     <div className="py-4 sm:py-8">
                       <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="inline-flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.16em] text-white/75">
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#D6F85A]" />
+                        <span className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#5C564F]">
+                          <span className="h-2 w-2 rounded-full bg-[#C84B31]" />
                           {prefs?.time_of_day.slot || 'Ready'} · {user.city}
                         </span>
 
                         {weather && (
-                          <span className="au-badge-soft inline-flex items-center gap-1.5 px-2.5 py-0.5 font-mono text-[10px] tracking-wide text-white/85">
+                          <span className="ed-badge-neutral inline-flex items-center gap-1.5 px-2.5 py-0.5 font-mono text-[10px]">
                             {weather.is_rainy ? (
-                              <CloudRain className="h-3 w-3 text-[#D6F85A]" />
+                              <CloudRain className="h-3 w-3 text-[#1B6B4A]" />
                             ) : (
-                              <CloudSun className="h-3 w-3 text-[#D6F85A]" />
+                              <CloudSun className="h-3 w-3 text-[#C84B31]" />
                             )}
                             {weather.temp_c}°C · {weather.condition}
                           </span>
                         )}
                       </div>
 
-                      <h1 className="mt-4 text-3xl font-normal tracking-[-0.035em] text-white sm:text-[42px] sm:leading-[1.08]">
+                      <h1 className="mt-4 text-3xl font-semibold tracking-[-0.035em] text-[#181614] sm:text-[42px] sm:leading-[1.08]">
                         {prefs?.time_of_day.greeting || 'Good evening'},{' '}
-                        <span className="font-wordmark text-[1.12em] font-normal text-[#f2f8ec]">
+                        <span className="font-wordmark text-[1.14em] font-normal text-[#181614]">
                           {firstName}
                         </span>
                       </h1>
 
-                      <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/65">
+                      <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#5C564F]">
                         {weather?.mood_tip ||
                           `Enforcing ${user.diet} diet${user.allergens.length > 0 ? ` and blocking ${user.allergens.join(', ')}` : ''} inside /mcp. Try English, Hinglish, or voice.`}
                       </p>
 
-                      <div className="au-hairline my-6 border-t" />
+                      <div className="ed-hairline my-6 border-t" />
 
                       <div className="grid gap-3 sm:grid-cols-2">
                         {quickPrompts.map((p, i) => (
@@ -578,12 +615,12 @@ function MainWorkspace() {
                             key={p}
                             type="button"
                             onClick={() => sendMessage(p)}
-                            className="au-glass-card group flex items-start gap-3.5 rounded-2xl p-4 text-left"
+                            className="ed-surface-hover group flex items-start gap-3.5 rounded-2xl p-4 text-left"
                           >
-                            <span className="mt-0.5 shrink-0 font-mono text-[10px] font-semibold tracking-wider text-[#D6F85A]">
+                            <span className="mt-0.5 shrink-0 font-mono text-[10px] font-semibold tracking-wider text-[#C84B31]">
                               0{i + 1}
                             </span>
-                            <span className="text-[13px] leading-snug text-white/88 transition group-hover:text-white">
+                            <span className="text-[13px] font-medium leading-snug text-[#2C2824] group-hover:text-[#181614]">
                               &ldquo;{p}&rdquo;
                             </span>
                           </button>
@@ -602,8 +639,8 @@ function MainWorkspace() {
                       <div
                         className={`max-w-[92%] sm:max-w-[82%] ${
                           msg.role === 'user'
-                            ? 'rounded-3xl rounded-br-md bg-white px-4 py-2.5 text-sm font-medium text-[#0b2d09] shadow-[0_8px_28px_rgba(0,0,0,0.22)]'
-                            : 'au-glass rounded-3xl rounded-bl-md px-5 py-4 text-white'
+                            ? 'rounded-3xl rounded-br-md bg-[#181614] px-4 py-2.5 text-sm font-medium text-white shadow-[0_6px_20px_rgba(24,22,20,0.14)]'
+                            : 'ed-surface rounded-3xl rounded-bl-md px-5 py-4 text-[#181614]'
                         }`}
                       >
                         {msg.role === 'user' ? (
@@ -611,14 +648,14 @@ function MainWorkspace() {
                         ) : msg.content ? (
                           <MarkdownLite content={msg.content} />
                         ) : (
-                          <div className="flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-wider text-white/75">
-                            <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-[#D6F85A]" />
+                          <div className="flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-wider text-[#5C564F]">
+                            <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-[#C84B31]" />
                             Calling Twiggy /mcp tools...
                           </div>
                         )}
 
                         {msg.role === 'assistant' && msg.meta?.latency_ms !== undefined && (
-                          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/10 pt-2 font-mono text-[10px] uppercase tracking-wider text-white/50">
+                          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#EFEAE1] pt-2 font-mono text-[10px] uppercase tracking-wider text-[#8A837A]">
                             <span className="tabular-nums">{msg.meta.latency_ms}ms</span>
                             {msg.meta.provider && <span>· {msg.meta.provider}</span>}
                             {msg.meta.cost_usd ? (
@@ -626,13 +663,13 @@ function MainWorkspace() {
                                 · ${msg.meta.cost_usd.toFixed(5)}
                               </span>
                             ) : (
-                              <span className="au-badge-lime px-1.5 py-0.5 text-[9px] leading-none">
+                              <span className="ed-badge-emerald px-1.5 py-0.5 text-[9px] leading-none">
                                 $0
                               </span>
                             )}
                             {msg.meta.fallback_used && (
                               <span
-                                className="rounded-full border border-amber-300/35 bg-amber-400/15 px-1.5 py-0.5 text-[9px] font-semibold leading-none text-amber-200"
+                                className="ed-badge-amber px-1.5 py-0.5 text-[9px] leading-none"
                                 title={msg.meta.fallback_reason || 'LLM fallback used'}
                               >
                                 Fallback
@@ -653,7 +690,7 @@ function MainWorkspace() {
                 </div>
               </div>
 
-              {/* Floating Frosted Pill Composer */}
+              {/* Clean Floating White Pill Composer */}
               <div className="shrink-0 px-3 pb-4 pt-2 lg:px-8">
                 <div className="mx-auto max-w-3xl">
                   <form
@@ -661,15 +698,15 @@ function MainWorkspace() {
                       e.preventDefault();
                       sendMessage();
                     }}
-                    className="au-glass flex items-center gap-1.5 rounded-full p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.28)]"
+                    className="ed-surface flex items-center gap-1.5 rounded-full p-1.5 shadow-[0_10px_30px_rgba(24,22,20,0.08)]"
                   >
                     <button
                       type="button"
                       onClick={toggleVoiceInput}
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
                         listening
-                          ? 'animate-pulse bg-rose-500/90 text-white'
-                          : 'text-white/75 hover:bg-white/12 hover:text-white'
+                          ? 'animate-pulse bg-[#C84B31] text-white'
+                          : 'text-[#5C564F] hover:bg-[#EFEAE1] hover:text-[#181614]'
                       }`}
                       title="Voice ordering (Speech-to-Text)"
                       aria-label="Voice ordering"
@@ -681,7 +718,7 @@ function MainWorkspace() {
                       value={input}
                       onChange={(e) => setInput(e.target.value)}
                       placeholder='Ask for "spicy veg under ₹300 in 30 min" or "haan confirm"...'
-                      className="flex-1 bg-transparent px-2 py-1.5 text-sm text-white placeholder:text-white/42 focus:outline-none"
+                      className="flex-1 bg-transparent px-2 py-1.5 text-sm text-[#181614] placeholder:text-[#9B948B] focus:outline-none"
                     />
 
                     <button
@@ -689,8 +726,8 @@ function MainWorkspace() {
                       onClick={() => setSpeakReplies((v) => !v)}
                       className={`hidden h-9 w-9 shrink-0 items-center justify-center rounded-full transition sm:flex ${
                         speakReplies
-                          ? 'bg-[#D6F85A]/20 text-[#D6F85A]'
-                          : 'text-white/60 hover:bg-white/12 hover:text-white'
+                          ? 'bg-[#E6F2EC] text-[#1B6B4A]'
+                          : 'text-[#8A837A] hover:bg-[#EFEAE1] hover:text-[#181614]'
                       }`}
                       title="Toggle spoken replies (Text-to-Speech)"
                       aria-label="Toggle spoken replies"
@@ -706,7 +743,7 @@ function MainWorkspace() {
                       <button
                         type="button"
                         onClick={handleClearChat}
-                        className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/60 transition hover:bg-white/12 hover:text-white sm:flex"
+                        className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#8A837A] transition hover:bg-[#EFEAE1] hover:text-[#181614] sm:flex"
                         title="New conversation"
                         aria-label="New conversation"
                       >
@@ -717,7 +754,7 @@ function MainWorkspace() {
                     <button
                       type="submit"
                       disabled={sending || !input.trim()}
-                      className="au-pill-primary inline-flex h-9 shrink-0 items-center gap-1.5 px-4 text-xs"
+                      className="ed-pill-primary inline-flex h-9 shrink-0 items-center gap-1.5 px-4 text-xs"
                     >
                       <span className="hidden sm:inline">Send</span>
                       <Send className="h-3.5 w-3.5" />
@@ -744,24 +781,24 @@ function MainWorkspace() {
               <div className="mx-auto max-w-3xl space-y-4">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div>
-                    <span className="inline-flex items-center gap-2 text-[10px] font-medium uppercase tracking-[0.16em] text-white/60">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#D6F85A]" />
+                    <span className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#5C564F]">
+                      <span className="h-2 w-2 rounded-full bg-[#1B6B4A]" />
                       Real-time SSE stream
                     </span>
-                    <h2 className="mt-1 text-2xl font-normal tracking-[-0.03em] text-white">
+                    <h2 className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-[#181614]">
                       Live Orders
                     </h2>
                   </div>
                   <button
                     type="button"
                     onClick={() => setProfileOpen(true)}
-                    className="au-pill-ghost px-4 py-1.5 text-xs"
+                    className="ed-pill-ghost px-4 py-1.5 text-xs"
                   >
                     MCP Key &amp; Config
                   </button>
                 </div>
                 {orders.length === 0 ? (
-                  <div className="au-glass rounded-3xl p-12 text-center text-sm text-white/55">
+                  <div className="ed-surface rounded-3xl p-12 text-center text-sm text-[#8A837A]">
                     No orders yet. Ask Twiggy to craft your first meal.
                   </div>
                 ) : (
@@ -796,12 +833,12 @@ function MainWorkspace() {
 
       {/* Mobile Cart Drawer */}
       {mobileCartOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm lg:hidden">
-          <div className="relative h-full w-full max-w-sm bg-[#0C2F0A]/95 backdrop-blur-xl">
+        <div className="fixed inset-0 z-50 flex justify-end bg-[#181614]/45 backdrop-blur-sm lg:hidden">
+          <div className="relative h-full w-full max-w-sm bg-white shadow-2xl">
             <button
               type="button"
               onClick={() => setMobileCartOpen(false)}
-              className="au-glass-subtle absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full text-white/80 hover:bg-white/15"
+              className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-[#E6DFD4] bg-white text-[#5C564F] hover:bg-[#EFEAE1] hover:text-[#181614]"
               aria-label="Close bag"
             >
               <X className="h-4 w-4" />
@@ -835,15 +872,15 @@ function MainWorkspace() {
 
       {toast && (
         <div
-          className={`fixed bottom-5 left-1/2 z-50 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium shadow-[0_14px_38px_rgba(0,0,0,0.38)] backdrop-blur-xl ${
+          className={`fixed bottom-5 left-1/2 z-50 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium shadow-[0_12px_32px_rgba(24,22,20,0.16)] ${
             toast.tone === 'err'
-              ? 'border-rose-300/35 bg-rose-950/85 text-rose-100'
-              : 'border-white/20 bg-[#0b2a09]/90 text-white'
+              ? 'border-[#F5C9C9] bg-[#FDEEEE] text-[#A62B2B]'
+              : 'border-[#E6DFD4] bg-[#181614] text-white'
           }`}
         >
           <span
             className={`h-1.5 w-1.5 rounded-full ${
-              toast.tone === 'err' ? 'bg-rose-400' : 'bg-[#D6F85A]'
+              toast.tone === 'err' ? 'bg-[#A62B2B]' : 'bg-[#6EE7B7]'
             }`}
           />
           {toast.msg}
