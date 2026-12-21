@@ -88,13 +88,107 @@ function sanitizeJsonSchema(schema: Record<string, unknown>, forGemini: boolean)
   return out;
 }
 
+function canonicalizeJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalizeJson).join(',')}]`;
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalizeJson(v)}`).join(',')}}`;
+}
+
+function functionCallKey(fc: { name?: unknown; args?: unknown }): string {
+  return `${String(fc.name ?? '')}:${canonicalizeJson(fc.args ?? {})}`;
+}
+
+/**
+ * Per-turn fetch wrapper for @ai-sdk/google v1.x + Gemini 3.x models.
+ * Gemini 3.x requires echoing `thoughtSignature` sibling fields on `functionCall`
+ * parts across multi-step tool loops, which @ai-sdk/google v1.x drops.
+ */
+function createGeminiSignatureFetch(): typeof globalThis.fetch {
+  const signatures = new Map<string, string[]>();
+
+  return async (input, init) => {
+    let nextInit = init;
+
+    if (signatures.size > 0 && typeof init?.body === 'string') {
+      try {
+        const body = JSON.parse(init.body) as {
+          contents?: Array<{ parts?: Array<Record<string, unknown>> }>;
+        };
+        if (Array.isArray(body.contents)) {
+          const seen = new Map<string, number>();
+          let modified = false;
+          for (const content of body.contents) {
+            if (!Array.isArray(content.parts)) continue;
+            for (const part of content.parts) {
+              const fc = part.functionCall as { name?: unknown; args?: unknown } | undefined;
+              if (!fc || part.thoughtSignature || part.thought_signature) continue;
+              const key = functionCallKey(fc);
+              const list = signatures.get(key);
+              const idx = seen.get(key) ?? 0;
+              seen.set(key, idx + 1);
+              if (list && idx < list.length) {
+                part.thoughtSignature = list[idx];
+                modified = true;
+              }
+            }
+          }
+          if (modified) {
+            const headers = new Headers(init.headers);
+            headers.delete('content-length');
+            nextInit = { ...init, headers, body: JSON.stringify(body) };
+          }
+        }
+      } catch {
+        // Leave request untouched if body is not expected JSON
+      }
+    }
+
+    const res = await globalThis.fetch(input, nextInit);
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
+      try {
+        const data = (await res.clone().json()) as {
+          candidates?: Array<{ content?: { parts?: Array<Record<string, unknown>> } }>;
+        };
+        for (const candidate of data.candidates || []) {
+          for (const part of candidate.content?.parts || []) {
+            const fc = part.functionCall as { name?: unknown; args?: unknown } | undefined;
+            const sig =
+              typeof part.thoughtSignature === 'string'
+                ? part.thoughtSignature
+                : typeof part.thought_signature === 'string'
+                  ? part.thought_signature
+                  : undefined;
+            if (fc && sig) {
+              const key = functionCallKey(fc);
+              const list = signatures.get(key) || [];
+              list.push(sig);
+              signatures.set(key, list);
+            }
+          }
+        }
+      } catch {
+        // Ignore non-JSON or empty response bodies
+      }
+    }
+
+    return res;
+  };
+}
+
 function resolveVercelModel(
   provider: 'openai' | 'groq' | 'openrouter' | 'gemini',
   modelId: string
 ): LanguageModelV1 {
   switch (provider) {
     case 'gemini': {
-      const google = createGoogleGenerativeAI({ apiKey: config.llm.geminiApiKey });
+      const google = createGoogleGenerativeAI({
+        apiKey: config.llm.geminiApiKey,
+        fetch: createGeminiSignatureFetch(),
+      });
       return google(modelId);
     }
     case 'openai': {

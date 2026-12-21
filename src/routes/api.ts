@@ -192,11 +192,17 @@ export function createApiRouter(db: Database.Database): Router {
     const data = parseBody(evalTokenSchema, req, res);
     if (!data) return;
     const { token, user } = createEvalUserToken(db, data);
+    const requestHost = req.get('host');
+    const requestBase = requestHost ? `${req.protocol}://${requestHost}` : config.publicBaseUrl;
+    const configuredBase = process.env.PUBLIC_BASE_URL?.trim();
+    const isLocalConfig = configuredBase ? /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(configuredBase) : false;
+    const isLocalRequest = requestHost ? /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(requestHost) : true;
+    const baseUrl = configuredBase && (!isLocalConfig || isLocalRequest) ? configuredBase : requestBase;
     res.status(201).json({
       token,
       user_id: user.id,
       profile: { diet: user.diet, allergens: user.allergens, city: user.city, budget: user.budget, address: user.address },
-      mcp_url: `${config.publicBaseUrl.replace(/\/$/, '')}/mcp`,
+      mcp_url: `${baseUrl.replace(/\/$/, '')}/mcp`,
     });
   });
 
