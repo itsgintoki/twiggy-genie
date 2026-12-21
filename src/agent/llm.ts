@@ -21,7 +21,6 @@ const MODEL_PRICING_PER_M: Record<string, { in: number; out: number }> = {
   'gemini-3.8-flash': { in: 0, out: 0 },
   'openai/gpt-oss-120b': { in: 0, out: 0 },
   'openai/gpt-oss-20b': { in: 0, out: 0 },
-  'google/gemini-2.0-flash-001': { in: 0.1, out: 0.4 },
   'gpt-4o-mini': { in: 0.15, out: 0.6 },
 };
 

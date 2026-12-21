@@ -29,7 +29,7 @@ flowchart LR
     Meteo["Open-Meteo API\n(keyless, 15m cache)"]
   end
 
-  subgraph Storage["SQLite WAL Runtime (+ Postgres / Supabase Ready)"]
+  subgraph Storage["SQLite WAL Runtime"]
     DB[("restaurants (120)\ndishes (3,000)\nusers & auth_tokens\ncart_items\norder_confirmations\norders\ngroup_orders & items\nchat_messages")]
   end
 
@@ -131,9 +131,9 @@ Users can filter directly by `max_eta_minutes` in both `/api/restaurants` and th
   - `GroupOrderPage` — Shareable `/group/:code` links with host safety filtering on import and direct `Open Bag →` link.
   - `ProfileModal` — Inline error handling, diet/allergen/city/budget updates, and MCP Bearer token copy.
 
-## Database Schema (SQLite Runtime + Postgres / Supabase Ready)
+## Database Schema (SQLite WAL)
 
-Zero-config local/eval runtime uses SQLite (WAL mode, foreign keys ON) in [`src/db/index.ts`](src/db/index.ts). Production Postgres/Supabase DDL lives in [`supabase/schema.sql`](supabase/schema.sql) with `CHECK` constraints, GIN index on dish allergens, and **Row-Level Security (RLS)** policies (public read on catalog; locked down to `service_role` on all user tables). Client/pool factory lives in [`src/db/supabase.ts`](src/db/supabase.ts) and idempotent seeder in [`src/db/seed_postgres.ts`](src/db/seed_postgres.ts) (`npm run seed:pg`).
+Zero-config local/eval/production runtime uses SQLite (WAL mode, foreign keys ON) in [`src/db/index.ts`](src/db/index.ts).
 
 Tables:
 - `users`: profile, scrypt-hashed password, diet, allergens JSON/JSONB, budget, address, city, lat/lng
@@ -163,14 +163,13 @@ Both modes execute the **exact same real `/mcp` Streamable HTTP tools** over loo
 
 - [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — Runs `npm ci`, server & web `tsc --noEmit`, `npm run build`, `npm test`, and `npm run eval` on push/PR to `master`/`main`.
 - [`render.yaml`](render.yaml) — Full-stack Docker blueprint serving Express API, `/mcp`, SSE streams, and built React SPA (`/api/health` health check).
-- [`vercel.json`](vercel.json) — Static frontend build config (`dist/web`), SPA rewrites excluding `/api/`, `/mcp`, `/assets/`, `/cuisines/`, and `/hero-`, and immutable caching for assets and cuisine images.
-- **Postgres cutover status:** Schema, RLS, `pg` pool, and `npm run seed:pg` are ready; runtime queries remain on SQLite WAL until a live `DATABASE_URL` is provided and the repository layer is migrated to async `pg`.
+- [`vercel.json`](vercel.json) — Static frontend build config (`dist/web`), `/api/:path*` and `/mcp` proxy rewrites to `https://twiggy-genie-axh5.onrender.com`, SPA fallback rewrite, and immutable caching for assets and cuisine images.
 
 ## Key Architectural Trade-Offs
 
 | Decision | Chosen Option | Alternative Considered | Why Chosen / Trade-Off |
 |---|---|---|---|
-| Database | SQLite WAL runtime + Postgres/Supabase schema, RLS, pool & seeder | Postgres-only | Keeps single-container zero-config dev/tests/evals instant while shipping production-ready Supabase SQL, RLS, client, and `npm run seed:pg`. Trade-off: full async repository cutover from SQLite to `pg` queries requires a live `DATABASE_URL` before multi-replica writes. |
+| Database | SQLite WAL | Hosted Postgres | Keeps single-container zero-config dev/tests/evals/deployment instant with atomic transactions. Trade-off: ephemeral disk resets on free-tier container redeploys and doesn't scale across multi-replica writes. |
 | Agent SDK | Vercel AI SDK (`ai` v4) wrapping live `/mcp` tools | Hand-rolled REST fetch loops | Unified multi-provider tool calling, retries, abort signals, and usage accounting across Groq, Gemini, OpenRouter `:free`, and OpenAI. Trade-off: adds SDK dependency and requires JSON Schema sanitization for Gemini. |
 | MCP transport | Stateless Streamable HTTP (`sessionIdGenerator: undefined`) | Stateful SSE/sessionful MCP | Works seamlessly behind load balancers and Render restarts, no sticky sessions or leaked session memory. Trade-off: constructs a lightweight transport/server per request. |
 | Safety enforcement | Code-level invariants in `commerce.ts` + `auth.ts` + `security.ts` | Prompt-only instructions | Deterministic and immune to prompt injections, jailbreaks, or LLM drift; slightly more backend code & error-code UX to handle. |

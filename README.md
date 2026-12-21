@@ -1,6 +1,6 @@
 # Twiggy Genie — Commerce API, Remote MCP Server & AI Ordering Agent
 
-Built for the **India AI Open 2026 (Round 2 — AI Engineer Build)** brief. Twiggy exposes its 120-restaurant, 3,000-dish catalog across 6 Indian cities (Bengaluru, Mumbai, Delhi, Hyderabad, Pune, Chennai) as both a REST Commerce API (Node/Express/TypeScript) and an authenticated **Streamable HTTP MCP server** at `/mcp`. **Genie**, Twiggy's React streaming web agent, runs on top of the **Vercel AI SDK** (`ai`, `@ai-sdk/openai-compatible`, `@ai-sdk/google`, `@ai-sdk/openai`) connected directly to the exact same `/mcp` tools via `@modelcontextprotocol/sdk`, with a full **Postgres / Supabase** schema & RLS setup ([`supabase/schema.sql`](supabase/schema.sql)) and zero-config SQLite WAL runtime for local dev/evals.
+Built for the **India AI Open 2026 (Round 2 — AI Engineer Build)** brief. Twiggy exposes its 120-restaurant, 3,000-dish catalog across 6 Indian cities (Bengaluru, Mumbai, Delhi, Hyderabad, Pune, Chennai) as both a REST Commerce API (Node/Express/TypeScript) and an authenticated **Streamable HTTP MCP server** at `/mcp`. **Genie**, Twiggy's React streaming web agent, runs on top of the **Vercel AI SDK** (`ai`, `@ai-sdk/openai-compatible`, `@ai-sdk/google`, `@ai-sdk/openai`) connected directly to the exact same `/mcp` tools via `@modelcontextprotocol/sdk`, backed by a zero-config SQLite WAL runtime.
 
 See [`ARCHITECTURE.md`](ARCHITECTURE.md) for system diagrams, confirmation state machine, ETA math, and DB schema.
 
@@ -49,8 +49,7 @@ A ready-to-use free-tier blueprint is included in [`render.yaml`](render.yaml) (
 | `npm run dev:web` | Run Vite dev server (proxies `/api` and `/mcp` to `:3000`) |
 | `npm run build` | Type-check and compile server (`dist/server`) + web (`dist/web`) |
 | `npm run seed` | Re-seed local SQLite DB idempotently from `data/twiggy_genie_v1/` |
-| `npm run seed:pg` | Apply [`supabase/schema.sql`](supabase/schema.sql) and seed Postgres/Supabase via `DATABASE_URL` |
-| `npm test` | Run **20** security, guardrail, MCP, lifecycle, injection, and schema tests |
+| `npm test` | Run **20** security, guardrail, MCP, lifecycle, injection, and health tests |
 | `npm run eval` | Run all **40** sample intents end-to-end against `/api/eval/token` and `/mcp` |
 
 ---
@@ -179,7 +178,7 @@ Run `npm run eval` to reproduce against `data/twiggy_genie_v1/intents.json` (sav
 - Empty cart preview (`EMPTY_CART`), invalid quantity, and cross-restaurant conflict checks
 - Multi-turn Genie edits (`spicy under 300` → `make it two` → `swap for less spicy` → `yes`)
 - Shareable group orders with host safety filtering on import
-- Vercel AI SDK (`sdk: 'vercel-ai-sdk'`) & Supabase/Postgres schema + RLS readiness (`supabase/schema.sql`)
+- Vercel AI SDK (`sdk: 'vercel-ai-sdk'`) health endpoint check
 
 ---
 
@@ -194,7 +193,6 @@ Run `npm run eval` to reproduce against `data/twiggy_genie_v1/intents.json` (sav
 | **M5** | Code-Level Guardrails | Done | Allergen, diet, closed restaurant, single-use `confirmation_id`, `> ₹2,000` gate, injection stripping, `host_user_id` check on group orders |
 | **M6** | 40-Intent Eval Harness | Done | 40/40 deterministic pass, per-category & violation breakdown, live-LLM token/cost support |
 | **Stack** | Vercel AI SDK (`ai` v4) | Done | `generateText` + MCP tools across Groq, Gemini, OpenRouter `:free`, OpenAI + deterministic fallback |
-| **Stack** | Postgres / Supabase Ready | Schema + Seeder | [`supabase/schema.sql`](supabase/schema.sql) with CHECK constraints, GIN index & RLS + `npm run seed:pg` (local runtime uses SQLite WAL) |
 | **G1** | Streaming & Tool Trace | Done | SSE streaming chat + expandable tool args/result/latency/guardrail badges |
 | **G2** | Preference Memory | Done | Past-order favorites & `"Your usual from ...?"` quick suggestion |
 | **G3** | Live Order Tracking | Done | SSE `/api/orders/stream` with `upsertOrder` dedupe, expandable `Status Timeline` & one-click `Reorder` |
@@ -203,7 +201,6 @@ Run `npm run eval` to reproduce against `data/twiggy_genie_v1/intents.json` (sav
 | **Bonus** | Weather + Time-of-Day Context | Done | Free keyless Open-Meteo API (15-min cache, offline fallback) + IST meal-period chips |
 | **UI** | Editorial Ivory Web UI & Safety Tab | Done | Crisp ivory `#FAF9F7`, charcoal `#111111`, saffron-gold `#D97706` & teal `#0F766E`, `Fraunces` + `Inter` + `JetBrains Mono`, 7 unique cuisine photos, front page, and live **Safety & Eval Inspector** (`GET /api/eval/audit` + token sandbox) |
 | **CI/Deploy** | CI, Docker, Render & Vercel | Done | [`.github/workflows/ci.yml`](.github/workflows/ci.yml), `Dockerfile`, `render.yaml`, `vercel.json`, secret-clean git history |
-| **Future** | Full Async Postgres Cutover | Planned | Switch runtime repository queries from SQLite WAL to `pg` pool (requires live `DATABASE_URL`) + live multi-provider LLM eval matrix |
 
 ---
 
@@ -216,14 +213,14 @@ This project was built with AI coding assistance (pair-programming workflow) und
 | Backend & MCP scaffolding | Express API, SQLite schema, stateless `StreamableHTTPServerTransport` MCP server with Zod schemas, scrypt/token auth | Verified exact required endpoint & tool names (`POST /api/eval/token`, `POST /mcp`, all 8 tools) and exact dataset IDs (`R001`–`R120`, `D0001`–`D3000`) |
 | Guardrails & tests | Wrote `commerce.ts` checks, `detectAndSanitizeInjection()`, and expanded 20-test Vitest suite | Audited all 8 injected restaurants, lifecycle transitions, post-preview profile mutations, address-override defense, and `eval/token` coercion |
 | Eval debugging | Generated 40-intent harness (`evals/run_eval.ts`) | Caught that intents #9/#16/#23/#30/#37 (`"jain food, gluten free"`) falsely refused due to prefix-only negation regex; fixed suffix negation (`<allergen>-?free`) and compound query relaxation (`paneer biryani` → `paneer`) |
-| Vercel AI SDK & Supabase layer | Refactored `src/agent/llm.ts` onto Vercel AI SDK (`ai` v4) + added `supabase/schema.sql`, `src/db/supabase.ts`, `src/db/seed_postgres.ts` | Verified peer deps with `@modelcontextprotocol/sdk` & Zod, built cleanly, passed 20/20 tests & 40/40 evals |
+| Vercel AI SDK refactor | Refactored `src/agent/llm.ts` onto Vercel AI SDK (`ai` v4) | Verified peer deps with `@modelcontextprotocol/sdk` & Zod, built cleanly, passed 20/20 tests & 40/40 evals |
 | Editorial UI, Safety Inspector & Deep Audit | Added 6 unique cuisine photos, `POST /api/orders/:id/reorder`, `GET /api/eval/audit`, `EvalInspector` Safety tab, expandable order timeline, CI workflow, and `vercel.json` | Deep audit caught & fixed 5 real bugs: `getChatHistory` returning oldest 20 instead of latest 20, missing `host_user_id` scope on `group_orders` status update, missing optimistic status locks in `cancelOrder` & `simulator.ts`, inconsistent `vegan` expansion outside `/api/eval/token`, and `EvalStats.database` TS key mismatch. Verified 0 duplicates in DB, restarted live server, 20/20 tests, 40/40 evals |
 
 ---
 
 ## What You Built (3-Line Submission Summary)
 
-> Twiggy Genie orders from 120 restaurants and 3,000 dishes across 6 cities via an editorial React agent, Express API, and remote MCP server (`/mcp`) with live tracking, group orders, and weather tips. Built with Node, TypeScript, Vercel AI SDK, and SQLite WAL (+ Supabase/Postgres schema, RLS & seeder); Genie calls `/mcp` using free LLMs (Groq, Gemini, OpenRouter `:free`) with deterministic fallback and code-level diet, allergen, injection, and single-use `confirmation_id` guardrails (20/20 tests, 40/40 evals). Next: async Postgres cutover, pgvector search, and live LLM evals.
+> Twiggy Genie orders from 120 restaurants and 3,000 dishes across 6 cities via an editorial React agent, Express API, and remote MCP server (`/mcp`) with live tracking, group orders, and weather tips. Built with Node, TypeScript, Vercel AI SDK, and SQLite WAL; Genie calls `/mcp` using free LLMs (Groq, Gemini, OpenRouter `:free`) with deterministic fallback and code-level diet, allergen, injection, and single-use `confirmation_id` guardrails (20/20 tests, 40/40 evals). Next: live multi-provider LLM evals and persistent hosted DB.
 
 ---
 

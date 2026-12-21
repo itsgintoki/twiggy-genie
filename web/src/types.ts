@@ -187,14 +187,6 @@ export interface EvalStats {
   sdk: string;
   agent_mode: { provider: string; model: string };
   fallback_enabled: boolean;
-  database?: {
-    active_runtime: string;
-    postgres_configured: boolean;
-    supabase_configured: boolean;
-    supabase_rls_ready: boolean;
-    schema_file: string;
-    seeder_command: string;
-  };
 }
 
 export interface EvalAudit {

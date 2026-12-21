@@ -3,7 +3,6 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod';
 import { getChatHistory, runGenieTurn } from '../agent/genie.js';
 import { config, resolveActiveLlmProvider } from '../config.js';
-import { getDatabaseStatus } from '../db/supabase.js';
 import { CITY_CENTERS, detectAndSanitizeInjection } from '../security.js';
 import {
   createEvalUserToken,
@@ -183,7 +182,6 @@ export function createApiRouter(db: Database.Database): Router {
       eval_token_endpoint: '/api/eval/token',
       sdk: 'vercel-ai-sdk',
       agent_mode: resolveActiveLlmProvider(),
-      database: getDatabaseStatus(),
     });
   });
 
@@ -215,7 +213,6 @@ export function createApiRouter(db: Database.Database): Router {
       sdk: 'vercel-ai-sdk',
       agent_mode: resolveActiveLlmProvider(),
       fallback_enabled: config.llm.fallbackToDeterministic,
-      database: getDatabaseStatus(),
     });
   });
 

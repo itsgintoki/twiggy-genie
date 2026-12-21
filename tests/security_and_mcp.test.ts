@@ -613,31 +613,10 @@ describe('Twiggy Commerce, MCP & Guardrails', () => {
     }
   });
 
-  it('reports Vercel AI SDK & Supabase/Postgres schema readiness', async () => {
-    const fs = await import('node:fs');
+  it('reports Vercel AI SDK in health endpoint', async () => {
     const health = (await (await fetch(`${baseUrl}/api/health`)).json()) as {
       sdk: string;
-      database: { schema_file: string; supabase_rls_ready: boolean };
     };
     expect(health.sdk).toBe('vercel-ai-sdk');
-    expect(health.database.schema_file).toBe('supabase/schema.sql');
-    expect(health.database.supabase_rls_ready).toBe(true);
-
-    const schemaSql = fs.readFileSync('supabase/schema.sql', 'utf8');
-    for (const table of [
-      'users',
-      'auth_tokens',
-      'restaurants',
-      'dishes',
-      'cart_items',
-      'order_confirmations',
-      'orders',
-      'group_orders',
-      'group_order_items',
-      'chat_messages',
-    ]) {
-      expect(schemaSql).toContain(`CREATE TABLE IF NOT EXISTS ${table}`);
-    }
-    expect(schemaSql).toContain('ENABLE ROW LEVEL SECURITY');
   });
 });
